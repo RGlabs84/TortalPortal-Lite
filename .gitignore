@@ -14,3 +14,7 @@ HexiumDist/*-v*/
 
 # Server logs copied in for diagnosis - never part of the mod
 *.log
+
+# Debug symbols are build output too (they ship inside the zip)
+HexiumDist/plugins/*.pdb
+__pycache__/

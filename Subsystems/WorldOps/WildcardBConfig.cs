@@ -26,11 +26,11 @@ namespace TortalPortalLite.Subsystems.WorldOps
                 "Master switch for the whole wildcard cluster B domain.");
 
             PortalCapEnabled = ConfigBinder.BindSynced(config, configSync, sCap, "Enabled", false,
-                "Master switch for #148 Server-Enforced Portal Caps - destroys a creator's newest portal ZDOs past the configured per-creator cap on arrival, unlike a client-side placement cap this cannot be bypassed by an unmodified client.");
+                "Master switch for #148 Server-Enforced Portal Caps - once a creator holds the configured number of portals, any further portal they place is removed a moment after it appears. An unmodified client cannot be stopped from placing it, but cannot keep it either. Portals that already exist are never removed, so switching this on or lowering the cap only affects what is built afterwards.");
             PortalCapPerCreator = ConfigBinder.BindSyncedInt(config, configSync, sCap, "PerCreatorCap", 6,
-                "Maximum live portals a single s_creator (player id) may own before the newest excess are destroyed.", 1, 999);
+                "Maximum live portals a single s_creator (character id) may hold; the next one they place is removed. Existing portals are never removed, even if this is lowered below what someone already has.", 1, 999);
             PortalCapSweepSeconds = ConfigBinder.BindLocal(config, sCap, "SweepSeconds", 2f,
-                "How often (seconds) the per-creator portal census tally is recomputed and enforced.");
+                "How often (seconds) the engine looks for newly placed portals to judge. A new portal cannot be seen sooner than the census interval (section 2 - Foundations: Census).");
         }
     }
 }

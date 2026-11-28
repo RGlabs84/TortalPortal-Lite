@@ -65,9 +65,9 @@ namespace TortalPortalLite.Subsystems.Topology
         private const float DryMargin = 0.3f;
         /// <summary>How much wider each escalation looks when the hard floor is unmet everywhere, and how many times.</summary>
         private const float RadiusEscalationFactor = 2f;
-        private const int MaxRadiusEscalations = 2;
+        private const int MaxRadiusEscalations = 1;
         /// <summary>Absolute ceiling on an escalated search radius - past this the walk is worse than a poor spot.</summary>
-        private const float MaxEscalatedRadius = 200f;
+        private const float MaxEscalatedRadius = 100f;
         /// <summary>Fallback hard floor of real edge-to-edge room, when a caller does not pass one.</summary>
         public const float DefaultMinRoom = 2f;
 
@@ -151,7 +151,8 @@ namespace TortalPortalLite.Subsystems.Topology
                 TargetedObstacleField.MarginFrom(NormalEdge, SmallEdge, NearestNormal, NearestSmall, clearance, out nearest);
 
             /// <summary>The real room here, against no requirement at all.</summary>
-            public float Room(out string nearest) => MarginAt(0f, out nearest);
+            public float Room(out string nearest) =>
+                TargetedObstacleField.RoomFrom(NormalEdge, SmallEdge, NearestNormal, NearestSmall, out nearest);
         }
 
         private struct GroundFit
@@ -239,6 +240,14 @@ namespace TortalPortalLite.Subsystems.Topology
                 }
                 float widened = Mathf.Min(radius * RadiusEscalationFactor, MaxEscalatedRadius);
                 if (widened <= radius + 0.001f)
+                {
+                    break;
+                }
+                // 1.1.0 (from TortalPortal): one widening, to at most 100 m. Each attempt rebuilds the obstacle field and
+                // re-walks every ring, so its cost grows with the square of the radius, on the main thread, twice per
+                // death; the second doubling bought a rarely-needed answer for several times the cost. And when the field
+                // already searched past the widened radius (a death inside a big location), a re-scan finds nothing new.
+                if (field.EffectiveSearchRadius >= widened - 0.001f)
                 {
                     break;
                 }

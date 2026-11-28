@@ -209,6 +209,33 @@ namespace TortalPortalLite.Subsystems.Topology
         }
 
         /// <summary>Room to spare beyond <paramref name="clearance"/> for a spot already probed (negative = short by that much). 1000 when nothing was in reach at all.</summary>
+        /// <summary>
+        /// The real room here against no requirement, for RANKING spots (1.1.0, from TortalPortal 1.5.x). MarginFrom with a
+        /// 0 m clearance drops the small-prop floor (Min(0, 2) = 0), so a berry bush 1 m away ranked as less room than a
+        /// boulder 1.5 m away and the "most open spot" fallbacks steered gates into rocks to dodge flowers.
+        /// </summary>
+        public static float RoomFrom(float normalEdge, float smallEdge, string normalName, string smallName, out string nearest)
+        {
+            float best = float.MaxValue;
+            nearest = "";
+            if (normalEdge != float.MaxValue)
+            {
+                best = normalEdge;
+                nearest = normalName;
+            }
+            if (smallEdge != float.MaxValue)
+            {
+                // A small prop can never report less than its own clearance worth of room.
+                float small = Mathf.Max(smallEdge, SmallObstacleClearance);
+                if (small < best)
+                {
+                    best = small;
+                    nearest = smallName;
+                }
+            }
+            return best == float.MaxValue ? 1000f : best;
+        }
+
         public static float MarginFrom(float normalEdge, float smallEdge, string normalName, string smallName, float clearance, out string nearest)
         {
             float best = float.MaxValue;

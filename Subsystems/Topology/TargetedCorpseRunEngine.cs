@@ -43,10 +43,11 @@ namespace TortalPortalLite.Subsystems.Topology
     /// Read that file's header for why server ownership alone is a complete answer to damage, including a
     /// troll's AoE: damage is never applied by the attacker, only ever by the ZDO's owner.
     ///
-    /// Origin resolution prefers #187 Bed Engine's own claimed-bed tracking
-    /// (TargetedBedEngine.TryGetMostRecentBed) and falls back to the world's Start Temple
-    /// (TargetedLocationRegistry), then to the player's own last known position - never to (0,0,0), which
-    /// is open ocean on most seeds.
+    /// Origin resolution (1.1.0) prefers the real wake point - the respawned character's first position - then
+    /// #187 Bed Engine's claimed-bed guess, then the world's Start Temple; with none of them the raise is retried,
+    /// never placed at (0,0,0), which is open ocean on most seeds. 1.1.0 also adds the grave ward (vanilla's
+    /// Staff_shield granted on arrival), tears gates down when the feature is switched off, caps re-mints at 6
+    /// and never gives up on a grave for good (ported from TortalPortal 1.5.x-1.6.5, where it fits a server).
     ///
     /// Placement of both ends goes through TargetedWorldGenValidation.FindPortalPlacement: real
     /// heightmap ground (terraforming included), edge-to-edge clearance from every solid thing's
@@ -72,11 +73,20 @@ namespace TortalPortalLite.Subsystems.Topology
             public int Remints;
         }
 
+        /// <summary>Where a player's new character first appeared after a death: the real wake point (1.1.0).</summary>
+        private struct WakePoint
+        {
+            public Vector3 Position;
+            public float At;
+        }
+
         private struct PendingGate
         {
             public ZDOID Tombstone;
             public float Remaining;
             public int Attempts;
+            public float QueuedAt;
+            public float WaitedForWake;
         }
 
         private struct DeathWatch
@@ -96,7 +106,32 @@ namespace TortalPortalLite.Subsystems.Topology
         private const float SettleSeconds = 3f;
         /// <summary>Wait between attempts when a raise could not complete, and how many attempts before giving up on that death.</summary>
         private const float RetrySeconds = 2f;
-        private const int MaxAttempts = 15;
+        private const int MaxAttempts = 5;
+        /// <summary>After giving up on a raise, how long before the same grave is tried again (1.1.0: never "handled for good").</summary>
+        private const float GiveUpRetrySeconds = 60f;
+        /// <summary>Re-mints allowed per gate. Vanilla's RPC_DestroyZDO has no sender check, so a peer that keeps destroying an
+        /// end could otherwise force re-mints for ever; a failed mint counts too (1.1.0, from TortalPortal).</summary>
+        private const int MaxRemints = 6;
+        /// <summary>How long a fresh death waits for the respawned character to show where the player really wakes (1.1.0).
+        /// Vanilla respawns 10 s after death plus loading.</summary>
+        private const float WakeWaitSeconds = 60f;
+        /// <summary>A wake point this much older than the grave's sighting still counts (the sweep can find a grave late).</summary>
+        private const float WakeLeadSeconds = 60f;
+        /// <summary>A tombstone younger than this is a fresh death, worth waiting on the wake point for.</summary>
+        private const double FreshDeathSeconds = 180.0;
+        /// <summary>Vanilla wakes a player at a bed only if the bed stands within 5 m of the saved spawn point; a little slack.</summary>
+        private const float WakeBedRadius = 8f;
+        /// <summary>Grave ward: a jump of at least this far between two sightings, landing this close to the grave end, is an arrival.</summary>
+        private const float WardJumpMeters = 30f;
+        private const float WardArrivalRadius = 10f;
+        private const float WardRepeatSeconds = 15f;
+        /// <summary>While the feature is off, how often leftovers are still reaped.</summary>
+        private const float OffReapSeconds = 30f;
+        /// <summary>Vanilla's Staff of Protection shield (SE_Shield): absorb = 200 + 5 x skillLevel (+300 per world level),
+        /// lasts 60 s x itemLevel. Read from the 1.0.31 bundle. itemLevel 0 would mean it never expires: always send 1+.</summary>
+        private static readonly int StaffShieldHash = "Staff_shield".GetStableHashCode();
+        private const float ShieldBaseAbsorb = 200f;
+        private const float ShieldAbsorbPerSkill = 5f;
         /// <summary>How long a death watch keeps scanning a vanished player's last position, and how often.</summary>
         private const float DeathWatchSeconds = 30f;
         private const float DeathWatchScanSeconds = 0.5f;
@@ -116,6 +151,12 @@ namespace TortalPortalLite.Subsystems.Topology
         private static readonly HashSet<long> _pendingAnnounce = new HashSet<long>();
         private static readonly List<KeyValuePair<long, ZDOID>> _trackedTombstones = new List<KeyValuePair<long, ZDOID>>();
         private static readonly HashSet<long> _seenThisTick = new HashSet<long>();
+        private static readonly Dictionary<long, WakePoint> _wakePoints = new Dictionary<long, WakePoint>();
+        private static readonly Dictionary<long, KeyValuePair<ZDOID, float>> _retryAfter = new Dictionary<long, KeyValuePair<ZDOID, float>>();
+        private static readonly Dictionary<long, float> _wardGrantedAt = new Dictionary<long, float>();
+        private static readonly Dictionary<long, float> _announceAfter = new Dictionary<long, float>();
+        private static bool _wasOff;
+        private static float _offReapTimer = OffReapSeconds;   // first pass at once
         private static float _timer;
         private static float _statusTimer;
         private static bool _hookRegistered;
@@ -134,10 +175,16 @@ namespace TortalPortalLite.Subsystems.Topology
 
         public static void OnUpdate(float dt)
         {
-            if (TargetedConfig.CorpseRunEnabled?.Value == false || ZDOMan.instance == null)
+            if (ZDOMan.instance == null)
             {
                 return;
             }
+            if (TargetedConfig.CorpseRunEnabled?.Value == false)
+            {
+                RunWhileOff(dt);
+                return;
+            }
+            _wasOff = false;
 
             TrackPlayers();
             RunDeathWatches(dt);
@@ -180,16 +227,35 @@ namespace TortalPortalLite.Subsystems.Topology
                 }
                 seen.Add(playerId);
                 ZDOID character = cc.Zdo.m_uid;
-                if (_trackedPlayers.TryGetValue(playerId, out TrackedPlayer previous) && previous.Character != character)
+                Vector3 now = cc.Position;
+                if (_trackedPlayers.TryGetValue(playerId, out TrackedPlayer previous))
                 {
-                    OpenDeathWatch(playerId, previous.Position);
+                    if (previous.Character != character)
+                    {
+                        OpenDeathWatch(playerId, previous.Position);
+                        // The new character's first position is where the game really woke them: their bed, or the
+                        // temple when vanilla found no bed within 5 m of the saved spawn point (1.1.0).
+                        if (now != Vector3.zero)
+                        {
+                            _wakePoints[playerId] = new WakePoint { Position = now, At = Time.time };
+                        }
+                    }
+                    else if (_activeGates.TryGetValue(playerId, out Gate g) && (now - previous.Position).sqrMagnitude > WardJumpMeters * WardJumpMeters
+                             && (now - g.GravePos).sqrMagnitude < WardArrivalRadius * WardArrivalRadius)
+                    {
+                        // A jump that lands at the grave end: they came through the corpse gate.
+                        GrantWard(cc, playerId);
+                    }
                 }
-                _trackedPlayers[playerId] = new TrackedPlayer { Character = character, Position = cc.Position };
+                _trackedPlayers[playerId] = new TrackedPlayer { Character = character, Position = now };
 
-                // A gate raised while they were away is announced the moment they are back.
-                if (_pendingAnnounce.Contains(playerId) && _activeGates.TryGetValue(playerId, out Gate waiting))
+                // Told once they are up: never to the dying body (its ZDO is destroyed at respawn), and a gate raised
+                // while they were away waits for them to come back.
+                if (_pendingAnnounce.Contains(playerId) && _activeGates.TryGetValue(playerId, out Gate waiting)
+                    && !cc.Zdo.GetBool(ZDOVars.s_dead) && (!_announceAfter.TryGetValue(playerId, out float after) || Time.time >= after))
                 {
                     _pendingAnnounce.Remove(playerId);
+                    _announceAfter.Remove(playerId);
                     Announce(cc, waiting);
                 }
             }
@@ -289,13 +355,17 @@ namespace TortalPortalLite.Subsystems.Topology
                 {
                     continue;
                 }
+                if (_retryAfter.TryGetValue(playerId, out KeyValuePair<ZDOID, float> later) && later.Key == tombId && Time.time < later.Value)
+                {
+                    continue;
+                }
                 if (IsTooOld(tombId))
                 {
                     // Recorded as handled so an age-barred grave is not re-examined every tick.
                     _handledTombstone[playerId] = tombId;
                     continue;
                 }
-                _pendingGates[playerId] = new PendingGate { Tombstone = tombId, Remaining = SettleSeconds, Attempts = 0 };
+                _pendingGates[playerId] = new PendingGate { Tombstone = tombId, Remaining = SettleSeconds, Attempts = 0, QueuedAt = Time.time };
             }
         }
 
@@ -338,7 +408,14 @@ namespace TortalPortalLite.Subsystems.Topology
             foreach (long playerId in due)
             {
                 PendingGate pending = _pendingGates[playerId];
-                if (TryRaiseGate(playerId, pending.Tombstone, out bool retry))
+                if (ShouldWaitForWake(playerId, pending))
+                {
+                    pending.WaitedForWake += 1f - pending.Remaining;   // Remaining is <= 0 here: the time actually waited
+                    pending.Remaining = 1f;
+                    _pendingGates[playerId] = pending;
+                    continue;
+                }
+                if (TryRaiseGate(playerId, pending.Tombstone, pending.QueuedAt, out bool retry))
                 {
                     _pendingGates.Remove(playerId);
                     _handledTombstone[playerId] = pending.Tombstone;
@@ -354,12 +431,13 @@ namespace TortalPortalLite.Subsystems.Topology
                 pending.Attempts++;
                 if (pending.Attempts >= MaxAttempts)
                 {
+                    // Not "handled": the grave is tried again after a pause, so a transient fault never costs the gate for good.
                     _pendingGates.Remove(playerId);
-                    _handledTombstone[playerId] = pending.Tombstone;
-                    PortalDebug.LogError($"[CorpseRun] gave up raising a gate for player {playerId} after {pending.Attempts} attempts - their grave at {DescribePosition(pending.Tombstone)} has no gate. The portal prefab registry is the usual cause (see VersionMigration's PortalPrefabHash check).");
+                    _retryAfter[playerId] = new KeyValuePair<ZDOID, float>(pending.Tombstone, Time.time + GiveUpRetrySeconds);
+                    PortalDebug.LogError($"[CorpseRun] could not raise a gate for player {playerId} after {pending.Attempts} attempts - their grave at {DescribePosition(pending.Tombstone)} has no gate yet; trying again in {GiveUpRetrySeconds:0} s. The portal prefab registry or an unknown respawn point is the usual cause.");
                     continue;
                 }
-                pending.Remaining = RetrySeconds;
+                pending.Remaining = RetrySeconds * pending.Attempts;   // 2, 4, 6, 8 s
                 _pendingGates[playerId] = pending;
                 if (pending.Attempts % 5 == 0)
                 {
@@ -375,7 +453,7 @@ namespace TortalPortalLite.Subsystems.Topology
         /// portal prefab not resolved yet, a half-failed mint), false with retry=false when the grave
         /// itself is gone and there is nothing left to build a gate to.
         /// </summary>
-        private static bool TryRaiseGate(long playerId, ZDOID tombId, out bool retry)
+        private static bool TryRaiseGate(long playerId, ZDOID tombId, float queuedAt, out bool retry)
         {
             retry = true;
             ZDO tomb = ZDOMan.instance.GetZDO(tombId);
@@ -393,6 +471,12 @@ namespace TortalPortalLite.Subsystems.Topology
                 return false;
             }
 
+            if (!ResolveOrigin(playerId, queuedAt, out Vector3 originAnchor, out bool originIsBed))
+            {
+                // No wake point, no bed, no temple yet: retried, never placed at (0,0,0) (open ocean on most seeds).
+                return false;
+            }
+
             // #207's own rule: cap at one active gate per player - tear down any previous gate first.
             if (_activeGates.TryGetValue(playerId, out Gate old))
             {
@@ -404,7 +488,6 @@ namespace TortalPortalLite.Subsystems.Topology
             float searchRadius = TargetedConfig.CorpseRunSearchRadiusMeters?.Value ?? 40f;
             float minRoom = TargetedConfig.CorpseRunMinRoomMeters?.Value ?? TargetedWorldGenValidation.DefaultMinRoom;
 
-            Vector3 originAnchor = ResolveOrigin(playerId, out bool originIsBed);
             float originMinOffset = TargetedConfig.BedOffsetMeters?.Value ?? 3f;
             Vector3 tombPos = tomb.GetPosition();
             float graveMinOffset = TargetedConfig.CorpseRunOffsetMeters?.Value ?? 2f;
@@ -469,15 +552,11 @@ namespace TortalPortalLite.Subsystems.Topology
             TargetedPortalProtection.Protect(gate.Destination);
             _activeGates[playerId] = gate;
 
-            ConnectedCharacter? owner = FindConnected(playerId);
-            if (owner.HasValue)
+            // Told from TrackPlayers once the player is up (not the dying body); an offline player is told on return.
+            _pendingAnnounce.Add(playerId);
+            _announceAfter[playerId] = Time.time + 2f;
+            if (!FindConnected(playerId).HasValue)
             {
-                Announce(owner.Value, gate);
-            }
-            else
-            {
-                // Raised for an offline player: the gate stands, the telling waits for them.
-                _pendingAnnounce.Add(playerId);
                 PortalDebug.LogAlways($"[CorpseRun] gate raised for offline player {playerId} - it stands at their {(originIsBed ? "bed" : "spawn")} until they return.");
             }
             return true;
@@ -485,9 +564,11 @@ namespace TortalPortalLite.Subsystems.Topology
 
         private static void Announce(ConnectedCharacter who, Gate gate)
         {
-            string where = gate.OriginIsBed ? "near your bed" : "at the world spawn";
+            string where = gate.OriginIsBed ? "near your bed" : "where you woke";
             string note = gate.GraveFromInterior ? " It comes out at the dungeon entrance." : "";
-            PlayerNotify.Toast(who, $"A corpse gate has opened {where}.{note}");
+            int ward = TargetedConfig.CorpseRunArrivalWardMinutes?.Value ?? 0;
+            string shield = ward > 0 ? $" Step into the arch: a shield guards you at your grave for {ward} min." : " Step into the arch to reach your grave.";
+            PlayerNotify.Toast(who, $"A corpse gate has opened {where}.{note}{shield}");
             TargetedMapPingEngine.PushSavedPin(who, "Corpse gate", gate.OriginPos);
         }
 
@@ -505,33 +586,135 @@ namespace TortalPortalLite.Subsystems.Topology
         }
 
         /// <summary>
-        /// Where the bed-side end belongs: the player's own claimed bed, else the world's Start Temple,
-        /// else wherever they last stood. Never (0,0,0) - on most seeds that is open ocean, and a gate
-        /// floating out there is worse than no gate at all.
+        /// Where the bed-side end belongs (1.1.0). First choice: where the game really woke the player - their new character's
+        /// first position after the death. Through 1.0.x this was "the most recently first-seen bed this player owns", and
+        /// vanilla never clears a bed's owner, so a player with several claimed beds got whichever the sweep saw last.
+        /// Without a wake point (an offline player, a grave found after a restart): that bed guess, then the Start Temple.
+        /// With none of them: false, and the raise is retried - never (0,0,0), which is open ocean on most seeds.
         /// </summary>
-        private static Vector3 ResolveOrigin(long playerId, out bool isBed)
+        private static bool ResolveOrigin(long playerId, float queuedAt, out Vector3 anchor, out bool isBed)
         {
             isBed = false;
+            anchor = Vector3.zero;
+            if (_wakePoints.TryGetValue(playerId, out WakePoint wake) && wake.At >= queuedAt - WakeLeadSeconds)
+            {
+                anchor = wake.Position;
+                isBed = OwnsBedNear(playerId, wake.Position);
+                return true;
+            }
             if (TargetedBedEngine.TryGetMostRecentBed(playerId, out ZDOID bedId))
             {
                 ZDO bed = ZDOMan.instance.GetZDO(bedId);
-                if (bed != null && bed.IsValid())
+                if (bed != null && bed.IsValid() && bed.GetLong(ZDOVars.s_owner, 0L) == playerId)
                 {
                     isBed = true;
-                    return bed.GetPosition();
+                    anchor = bed.GetPosition();
+                    return true;
                 }
             }
             if (TargetedLocationRegistry.TryGetStartTemple(out Vector3 templePos))
             {
-                return templePos;
+                anchor = templePos;
+                return true;
             }
-            if (_trackedPlayers.TryGetValue(playerId, out TrackedPlayer tracked) && tracked.Position != Vector3.zero)
+            PortalDebug.LogWarning($"[CorpseRun] player {playerId}: no wake point, no claimed bed and no Start Temple yet - not placing the bed-side gate blind; retrying.");
+            return false;
+        }
+
+        private static bool OwnsBedNear(long playerId, Vector3 pos)
+        {
+            foreach (ZDO zdo in ZdoSpatialQuery.FindNear(pos, WakeBedRadius))
             {
-                PortalDebug.LogWarning($"[CorpseRun] player {playerId} has no claimed bed and the Start Temple could not be resolved - anchoring the origin end at their last known position instead.");
-                return tracked.Position;
+                if (zdo != null && zdo.IsValid() && System.Linq.Enumerable.Contains(TargetedPrefabDiscovery.BedHashes, zdo.GetPrefab())
+                    && zdo.GetLong(ZDOVars.s_owner, 0L) == playerId)
+                {
+                    return true;
+                }
             }
-            PortalDebug.LogWarning($"[CorpseRun] player {playerId} has no bed, no resolvable Start Temple and no known position - the origin end is anchored at the world origin, which is usually ocean.");
-            return Vector3.zero;
+            return false;
+        }
+
+        /// <summary>A fresh death with the player online waits (up to WakeWaitSeconds) for their respawn to show the wake point.</summary>
+        private static bool ShouldWaitForWake(long playerId, PendingGate pending)
+        {
+            if (pending.WaitedForWake >= WakeWaitSeconds)
+            {
+                return false;
+            }
+            if (_wakePoints.TryGetValue(playerId, out WakePoint wake) && wake.At >= pending.QueuedAt - WakeLeadSeconds)
+            {
+                return false;
+            }
+            if (!FindConnected(playerId).HasValue)
+            {
+                return false;
+            }
+            System.TimeSpan age = TargetedTombstoneEngine.AgeOf(ZDOMan.instance.GetZDO(pending.Tombstone));
+            return age != System.TimeSpan.MaxValue && age.TotalSeconds < FreshDeathSeconds;
+        }
+
+        // -------------------------------------------------------------------------------- grave ward
+
+        /// <summary>
+        /// The grave ward (1.1.0). TortalPortal's ward runs inside each player's game; Lite has no client mod, so it grants
+        /// vanilla's own Staff of Protection shield through SEMan's routed RPC_AddStatusEffect (the server-side grant
+        /// Wonderland proved live). The shield zeroes every hit that goes through Character.RPC_Damage (blows, arrows,
+        /// falls, drowning) until its absorb is spent; burning and poison already ticking apply damage directly and are
+        /// not stopped. It lasts 60 s per item level and cannot be removed early: there is no remove RPC.
+        /// </summary>
+        private static void GrantWard(ConnectedCharacter cc, long playerId)
+        {
+            int minutes = TargetedConfig.CorpseRunArrivalWardMinutes?.Value ?? 0;
+            if (minutes <= 0 || ZRoutedRpc.instance == null || cc.Peer == null)
+            {
+                return;
+            }
+            if (_wardGrantedAt.TryGetValue(playerId, out float last) && Time.time - last < WardRepeatSeconds)
+            {
+                return;
+            }
+            _wardGrantedAt[playerId] = Time.time;
+            float absorb = TargetedConfig.CorpseRunArrivalWardAbsorb?.Value ?? 10000f;
+            float skill = Mathf.Max(0f, (absorb - ShieldBaseAbsorb) / ShieldAbsorbPerSkill);
+            ZRoutedRpc.instance.InvokeRoutedRPC(cc.Peer.m_uid, cc.Zdo.m_uid, "RPC_AddStatusEffect",
+                StaffShieldHash, true, Mathf.Clamp(minutes, 1, 5), skill, -1);
+            PlayerNotify.Toast(cc, $"Grave ward: a shield holds for {minutes} min. Gear up.", center: true);
+            PortalDebug.LogAlways($"[CorpseRun] grave ward for player {playerId}: Staff_shield, {minutes} min, absorbs {absorb:0}.");
+        }
+
+        // ------------------------------------------------------------------------------- switched off
+
+        /// <summary>
+        /// Off means off (1.1.0): every standing gate is torn down when the feature is switched off, and leftovers from
+        /// earlier runs are still reaped. Through 1.0.x the engine simply returned, so gates stayed up for good, the
+        /// reconciler kept re-linking them and after a restart they were permanent dead frames.
+        /// </summary>
+        private static void RunWhileOff(float dt)
+        {
+            if (!_wasOff)
+            {
+                _wasOff = true;
+                if (_activeGates.Count > 0 || _pendingGates.Count > 0)
+                {
+                    PortalDebug.LogAlways($"[CorpseRun] switched off: tearing down {_activeGates.Count} gate(s) and dropping {_pendingGates.Count} pending.");
+                }
+                foreach (Gate gate in _activeGates.Values)
+                {
+                    TearDown(gate);
+                }
+                _activeGates.Clear();
+                _pendingGates.Clear();
+                _pendingAnnounce.Clear();
+                _announceAfter.Clear();
+                _handledTombstone.Clear();   // switched back on, a grave still standing gets its gate again
+                _retryAfter.Clear();
+            }
+            _offReapTimer += dt;
+            if (_offReapTimer >= OffReapSeconds)
+            {
+                _offReapTimer = 0f;
+                ReapUnknownGates();
+            }
         }
 
         // --------------------------------------------------------------------------------- maintenance
@@ -571,7 +754,14 @@ namespace TortalPortalLite.Subsystems.Topology
                     continue;
                 }
 
-                EnsureBothEnds(gate);
+                if (!EnsureBothEnds(gate))
+                {
+                    TearDown(gate);
+                    (toRemove ??= new List<long>()).Add(playerId);
+                    _handledTombstone[playerId] = gate.Tombstone;
+                    PortalDebug.LogError($"[CorpseRun] player {playerId}'s gate lost an end {gate.Remints} times - something keeps destroying it; closed (re-mint cap {MaxRemints}).");
+                    NotifyIfConnected(playerId, "Your corpse gate could not be kept standing and has closed.");
+                }
             }
 
             if (toRemove != null)
@@ -591,21 +781,25 @@ namespace TortalPortalLite.Subsystems.Topology
         /// ever have to act - Remints and TargetedPortalProtection's counters are how we find out
         /// otherwise instead of guessing.
         /// </summary>
-        private static void EnsureBothEnds(Gate gate)
+        private static bool EnsureBothEnds(Gate gate)
         {
             ZDO origin = ZDOMan.instance.GetZDO(gate.Origin);
             ZDO destination = ZDOMan.instance.GetZDO(gate.Destination);
             bool originGone = origin == null || !origin.IsValid();
             bool destinationGone = destination == null || !destination.IsValid();
+            if ((originGone || destinationGone) && gate.Remints >= MaxRemints)
+            {
+                return false;
+            }
 
             if (originGone)
             {
                 TargetedPortalProtection.Release(gate.Origin);
                 origin = TargetedPhantomPortalFactory.MintEngineOwned(gate.OriginPos, gate.OriginRot, gate.Tag, OriginKind, indestructible: true);
+                gate.Remints++;   // a failed mint counts too, or a broken prefab retries every 2 s for ever
                 if (origin != null)
                 {
                     gate.Origin = origin.m_uid;
-                    gate.Remints++;
                     TargetedPortalProtection.Protect(gate.Origin);
                     PortalDebug.LogWarning($"[CorpseRun] the origin end of player {gate.PlayerId}'s gate had gone missing - re-minted at {gate.OriginPos.x:F0},{gate.OriginPos.y:F0},{gate.OriginPos.z:F0} (re-mints for this gate: {gate.Remints}).");
                 }
@@ -614,10 +808,10 @@ namespace TortalPortalLite.Subsystems.Topology
             {
                 TargetedPortalProtection.Release(gate.Destination);
                 destination = TargetedPhantomPortalFactory.MintEngineOwned(gate.GravePos, gate.GraveRot, gate.Tag, DestinationKind, indestructible: true);
+                gate.Remints++;
                 if (destination != null)
                 {
                     gate.Destination = destination.m_uid;
-                    gate.Remints++;
                     TargetedPortalProtection.Protect(gate.Destination);
                     PortalDebug.LogWarning($"[CorpseRun] the grave end of player {gate.PlayerId}'s gate had gone missing - re-minted at {gate.GravePos.x:F0},{gate.GravePos.y:F0},{gate.GravePos.z:F0} (re-mints for this gate: {gate.Remints}).");
                 }
@@ -625,7 +819,7 @@ namespace TortalPortalLite.Subsystems.Topology
 
             if (origin == null || destination == null)
             {
-                return;
+                return true;   // the next pass tries again, inside the cap
             }
             if (originGone || destinationGone || origin.GetConnectionZDOID(ZDOExtraData.ConnectionType.Portal) != destination.m_uid)
             {
@@ -633,6 +827,7 @@ namespace TortalPortalLite.Subsystems.Topology
             }
             TargetedPortalProtection.Reassert(origin);
             TargetedPortalProtection.Reassert(destination);
+            return true;
         }
 
         /// <summary>

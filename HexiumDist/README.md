@@ -1,308 +1,244 @@
-<div align="center">
-
+<!-- README schema v3 -->
+<!-- README schema v3.1 -->
 # 🌀 TortalPortal Lite
 
-![Valheim Mod](https://img.shields.io/badge/Valheim-Portal_Network-orange.svg)
-[![Multiplayer Compatible](https://img.shields.io/badge/Multiplayer-Server--Synced-blue.svg)]()
-[![Framework](https://img.shields.io/badge/Requires-BepInEx-red.svg)]()
-[![Crossplay](https://img.shields.io/badge/Crossplay-PlayFab%2FXbox_Ready-purple.svg)]()
-[![Valheim 1.0](https://img.shields.io/badge/Valheim-1.0.7--1.0.16_Server-green.svg)]()
+![ᛉ TORTALPORTAL LITE · THE SERVER GUARDS EVERY GATE](https://img.shields.io/badge/TORTALPORTAL_LITE-THE_SERVER_GUARDS_EVERY_GATE-16a34a?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNNSAxM1YxTTUgNkwxIDJNNSA2TDkgMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2VjYzliIiBzdHJva2Utd2lkdGg9IjIuNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8%2BPC9zdmc%2B)
+![VERSION · 1.1.0](https://img.shields.io/badge/VERSION-1.1.0-8b1e1e?style=for-the-badge&labelColor=1b1b1b)
+![SERVER ONLY · NOTHING FOR PLAYERS TO INSTALL](https://img.shields.io/badge/SERVER_ONLY-NOTHING_FOR_PLAYERS_TO_INSTALL-1f4e79?style=for-the-badge&labelColor=1b1b1b)
 
-*No client install, ever. Every gate, terminal, and health check runs entirely on the server. Built and verified against Valheim 1.0.7, 1.0.12, 1.0.15 and 1.0.16.*
+| 💀 **Corpse run** | 🛡️ **Grave ward** | 🎮 **Crossplay** | 🧰 **0 installs** |
+|:-:|:-:|:-:|:-:|
+| a gate to your grave | a shield as you land | PC, Xbox, PlayStation | players add nothing |
 
-</div>
+> *"The dead do not choose where they wake, and they do not choose how far the walk back is. The keeper of the gates does. He was never asked to be kind. He was asked to be there."*
 
-TortalPortal Lite is a strictly server-side portal-network mod (GUID `wubarrk.tortalportallite`):
-every feature below runs entirely on the dedicated server, operating directly on the world's raw
-ZDO data instead of live game objects. Steam, Xbox, PlayFab, and full crossplay parties all get the
-identical experience, with nothing to download. Forked from the sibling mod Wonderland's own
-architecture, this is TortalPortal Lite's **v1.0.0** — the first packaged release. A large internal
-R&D pass explored 263 possible portal mechanisms; the product owner picked exactly the 14 below to
-actually ship. Everything else was cut from the codebase entirely, not just disabled — down from
-296 files / ~44.8k lines to 83 files / ~10k lines. A **v1.0.1** follow-up added a 15th feature,
-BarrkBOT Portal Export, for admins who want portal data fed into their own tooling.
+### Portals that work for everyone on your server, and nobody installs a thing.
+
+TortalPortal Lite runs entirely on the dedicated server. It works on the world's own data, so Steam, Xbox and PlayStation players in a crossplay world all get the same gates with the plain game.
+
+Die, and a gate to your grave opens where you wake up, with a shield waiting at the other end. Seal gates until a boss falls, give one gate the right to carry ore, cap how many portals a player may build, and let the server check and repair its own portal network.
 
 ---
 
-<details>
-<summary>📜 <b>Contents</b></summary>
+![ᛞ NEW IN 1.1.0 · THE GRAVE WARD](https://img.shields.io/badge/NEW_IN_1.1.0-THE_GRAVE_WARD-8b1e1e?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNMSAyVjEyTDkgMlYxMkwxIDIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2JmODM4MyIgc3Ryb2tlLXdpZHRoPSIyLjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjwvc3ZnPg%3D%3D)
 
-- [🚪 Features](#-features)
-  - [👻 Phantom Anchor Fabrication](#-phantom-anchor-fabrication)
-  - [🔒 Progression-Gated Sealed Gate](#-progression-gated-sealed-gate)
-  - [🩺 HealthScan](#-healthscan)
-  - [🩹 Repair](#-repair)
-  - [📊 Metrics](#-metrics)
-  - [🚦 Version Migration](#-version-migration)
-  - [🤝 Compat](#-compat)
-  - [🧩 Architecture](#-architecture)
-  - [🪨 The Ore Gate](#-the-ore-gate)
-  - [🚧 Server-Enforced Portal Caps](#-server-enforced-portal-caps)
-  - [💀 Corpse-Run Gate](#-corpse-run-gate)
-  - [📡 DestinationPrewarm](#-destinationprewarm)
-  - [🚄 Fast-Transit Mode & Parked Terminal](#-fast-transit-mode--parked-terminal)
-  - [📍 Live Portal Markers](#-live-portal-markers)
-  - [📤 BarrkBOT Portal Export](#-barrkbot-portal-export)
-- [💻 Admin Console](#-admin-console)
-- [🔧 Configuration](#-configuration)
-- [📦 Dependencies](#-dependencies)
-- [📥 Installation](#-installation)
+**Step out of your corpse gate and a shield is already on you. Gear up before what killed you gets a second go.**
+
+| You | It |
+|---|---|
+| **land at your grave** through your corpse gate | the server puts the Staff of Protection's shield on you for `ArrivalWardMinutes` minute(s), soaking `ArrivalWardAbsorb` damage: blows, arrows, falls and drowning |
+| **woke at a different bed than last time** | the gate now opens where you really woke, not at whichever of your beds the server saw last |
+| **run a server that switches the corpse run off** | every standing gate comes down at once; none are left behind as dead frames |
+| **run Valheim 1.0.31** | the health check and repairs run again: 1.0.30 and 1.0.31 are on the verified list |
+
+🔹 Also: placement no longer steers a gate into rocks to dodge flowers, the search widens once instead of twice (shorter hitches on a death), and a gate is never placed at the world origin.
+
+---
+
+![ᚾ BEFORE YOU INSTALL · READ THIS](https://img.shields.io/badge/BEFORE_YOU_INSTALL-READ_THIS-b8860b?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNNSAxVjEzTTIgNUw4IDkiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2Q3YmM3OCIgc3Ryb2tlLXdpZHRoPSIyLjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjwvc3ZnPg%3D%3D)
+
+| | If… | Then… |
+|---|---|---|
+| 🏰 | you run a **dedicated server** | install it there only. Players install nothing, on any platform. |
+| ⚠️ | you also run the full **TortalPortal** | pick one. Both raise corpse gates and both take over portals. |
+| 🛡️ | you want the grave ward | it is vanilla's own shield, granted by the server: it lasts whole minutes, it does not end when you swing, and burning or poison already on you keeps ticking |
+| 🚦 | a Valheim update lands before this mod's next release | repairs refuse to write on a build the mod has not been checked against (verified up to 1.0.31). `AcceptUnverifiedBuild` overrides it, at your own risk. |
+
+---
+
+![ᛇ I · THE CORPSE RUN](https://img.shields.io/badge/I-THE_CORPSE_RUN-16a34a?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNNSAxVjEzTTUgMUw4IDRNNSAxM0wyIDEwIiBmaWxsPSJub25lIiBzdHJva2U9IiM3ZWNjOWIiIHN0cm9rZS13aWR0aD0iMi40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4%3D)
+
+**Die, and a gate to your grave opens where you wake up.**
+
+| You | It |
+|---|---|
+| 💀 **die** | the server raises a gate where you wake (your bed, or the start temple) leading straight to your tombstone |
+| 🚶 **step into the arch** | you are sent to your grave; the trip is one way, so there is no free ride home |
+| 🛡️ **land at the grave** | the grave ward shield is on you for `ArrivalWardMinutes` minute(s) |
+| ⚰️ **empty your grave** | both ends close |
+| 🔌 **log off before the gate opens** | it still opens, and you are told when you come back |
+| 🌊 **die at sea or in a dungeon** | the grave end floats on the water, or opens at the dungeon's entrance |
+
+<details>
+<summary>📖 <b>Read the saga</b> — how both ends find room, and why nothing breaks them</summary>
+
+**Placed with real clearance.** The server scans outward in 1 m rings for a spot with `ClearanceMeters` of room, measured edge to edge from every tree, boulder, building piece, portal and generated location, using each object's real size rather than its centre. That figure is a preference: in a forest it steps down and takes the closest spot with the most room that patch of map can give, never below `MinRoomMeters`, and it widens the search once before it settles for less.
+
+**On the real ground.** The height comes from the game's own terrain recipe, terraforming included, re-run on the server, so a gate beside a bed on a levelled base stands on the floor. The frame's corners and surroundings are checked so it neither floats off a slope nor wedges against a cliff.
+
+**Where you really wake.** A player with several claimed beds wakes at one of them, and the gate goes there: the server waits for your respawn and reads where you appeared.
+
+**Nothing can destroy them.** The server owns both ends and keeps them: every hit, a troll's swing or a fire included, is sent to the server and thrown away. Both ways of deleting a portal are refused, hammer removal is blocked, and a watchdog puts health and ownership back and counts every time it had to. Every 5 minutes the log says both ends still stand.
+
+**Never left behind.** A gate from an earlier run is reaped at startup, an end that goes missing is rebuilt where it stood, and switching the corpse run off takes every gate down.
 
 </details>
 
 ---
 
-## 🚪 Features
+![ᚱ II · ROADS THE SERVER BUILDS](https://img.shields.io/badge/II-ROADS_THE_SERVER_BUILDS-16a34a?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNMyAxM1YxTDggNEwzIDdMOCAxMyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2VjYzliIiBzdHJva2Utd2lkdGg9IjIuNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8%2BPC9zdmc%2B)
 
-### 👻 Phantom Anchor Fabrication
-**A destination that doesn't need a builder.** An admin declares a named phantom anchor — `Name`,
-`Position` (`X`/`Y`/`Z`), `RotationY`, and a `Void` flag — directly in `routing.json`'s
-`phantomAnchors` section, and the server creates and maintains it automatically from there.
-`Void:true` keeps it invisible and non-portal, a pure coordinate for other features to point at;
-`Void:false` turns it into a real, visible portal anchor players can walk up to. Either way, nobody
-has to physically carry portal materials out and build the thing by hand — Sealed Gates and Parked
-Terminals below both lean on phantom anchors as destinations that already exist the moment they're
-declared.
+**Gates declared in a file, kept by the server, honoured by the plain game.**
 
-### 🔒 Progression-Gated Sealed Gate
-**A portal that only opens once it's earned.** Declared in `routing.json`'s `sealedGates` section
-(`Name`, `Position`, `GlobalKey`, `Destination`, `SealedTag`, `OpenTag`), a Sealed Gate resolves to
-nothing at all until a named global key — a boss defeat, or any custom flag the server sets —
-becomes true, then opens straight to its declared destination. The server re-checks that key on its
-own schedule rather than waiting on a player to interact with it: `SealedGateEvalSeconds`, in config
-section `11 - Routing: Schedules and Conditions`, controls how often (default 1 second).
-
-### 🩺 HealthScan
-**A standing check for the portal pairs vanilla itself leaves broken.** Running on its own timer
-(`HealthIntervalSeconds`, config section `4 - Foundations: Health`, default 30 seconds), HealthScan
-walks the managed portal network looking for two specific problems: odd-count same-tag groups —
-which vanilla's own pairwise-only pairing always leaves one member of permanently orphaned — and
-stale, dangling connections. It's deliberately narrow about what counts as broken: a portal whose
-one-way connection is intentional, like the Corpse-Run Gate below, is excluded from this report
-entirely, because that's a designed feature, not a defect.
-
-### 🩹 Repair
-**Turns HealthScan's findings into fixes you can trust, and undo.** Repair only ever acts on what
-HealthScan actually flagged: retagging an orphaned portal, clearing a dangling link. It's dry-run
-by default (`RepairDryRunDefault`, config section `5 - Foundations: Repair`) — `removekey tpl
-repair` on its own just reports what it would do — and only `removekey tpl repair --apply` writes
-anything. Before it does, it automatically snapshots the world's portal state first, so `removekey
-tpl restore <name>` can always undo the whole batch if the fix wasn't what you wanted. If
-`AutoRepair` is on but Version Migration has the destructive gate closed, the scheduled `--apply`
-pass logs that it's idle once and then waits quietly, resuming on its own when the gate opens.
-
-### 📊 Metrics
-**Know your portal network at a glance.** `removekey tpl metrics` (config section `7 - Foundations:
-Metrics`) reports total, connected, and managed portal counts, breakdowns per tag, per biome, and
-per builder, plus a position-based heuristic for transit counts and "top routes" across the world.
-It's a read-only view straight off server-side ZDO data — nothing to install to see any of it.
-
-### 🚦 Version Migration
-**A boot-time seatbelt before anything destructive runs.** At startup the mod checks two things: is
-this a Valheim build it has actually been verified against, and does the game's own portal-prefab
-registry look intact. If either check fails, destructive passes — specifically `removekey tpl
-repair --apply` — refuse to run at all rather than risk corrupting the world. An admin can
-explicitly opt back in via `GlobalConfig.AcceptUnverifiedBuild`, but that's a deliberate override,
-never a default.
-
-### 🤝 Compat
-**One command's worth of answer to "my portals keep unpairing."** `removekey tpl compat` reports
-which Harmony patches exist on the handful of vanilla methods this mod also touches, plus an
-explicit, named check against two specific sibling mods this server is expected to run alongside —
-Wonderland and GetOffMyLawn. Both were read directly: both patch `ZDO.SetOwner`, but both vetoes are
-scoped only to their own tracked objects (Wonderland's buoyant water items, GetOffMyLawn's
-ward-held building pieces) and neither ever fires on a portal ZDO. Confirmed: no interference.
-
-### 🧩 Architecture
-**Not a player-facing feature — the frame everything above is built on.** Under the hood, the mod
-runs a fixed subsystem tick order with disjoint write ownership at every stage — Census first (what
-portals exist), then Audit, then HealthScan, and on down the line — each stage reading what came
-before it and never fighting another stage for the same data. Nothing here has a console verb or a
-config key of its own; it's simply the reason the other twelve features can coexist without
-stepping on each other.
-
-### 🪨 The Ore Gate
-**A perk written onto one specific portal, not a global setting.** Declared in `economy.json`'s
-`oreGates` section against a portal's own position, `AllowAllItems` (bool, default `true`) lets ore
-and metal — normally barred from portal travel — actually pass through that one gate, and an
-optional `ExitDistance` (float) extends how far in front of it a traveller steps out on arrival.
-It's a real, vanilla-client-honoured gameplay effect: the client just sees ore go through and a
-further step-out distance at that gate, because the data lives on that portal's own record, not in
-a global rule.
-
-### 🚧 Server-Enforced Portal Caps
-**A per-player portal limit an unmodified client genuinely cannot bypass.** Off by default
-(`PortalCapEnabled`, config section `155 - WildcardB: Portal Caps`), turning it on caps each player
-at `PortalCapPerCreator` portals (default 6). Once a player's live portal count goes over the cap,
-their newest excess portals are destroyed automatically and they're toasted about it — enforced
-entirely server-side against raw ZDO ownership, unlike a client-side placement limit a modded
-client could simply ignore.
-
-### 💀 Corpse-Run Gate
-**Gear recovery without a bare-handed run back into danger.** The instant a tracked player dies, the
-server automatically raises a private, temporary portal near their claimed bed (or the world spawn,
-if they have none) leading straight to their tombstone. This is a genuine **one-way** trip by
-design, not a round-trip pair — there is no automatic portal back from the grave to the bed.
-
-**Both ends always appear.** A death is picked up from the tombstone itself, not from the list of
-connected players, so dying and immediately logging off still gets you a gate — it is standing when
-you come back, and that is when you are told about it. If a raise can't complete on the first try it
-is retried rather than dropped, and every maintenance pass afterwards checks **both** ends and
-re-builds whichever one is missing, in the same spot it was placed.
-
-**Both ends are placed as clear as the ground allows, and on the ground.** The server scans outward
-from the tombstone (and from the bed) in 1 m rings for a spot with `ClearanceMeters` (default 10 m)
-of room — measured **edge to edge** from every tree trunk, boulder, building piece, portal and
-generated location, using each object's real collider extents rather than its pivot, so a boulder
-that spans eight metres around its centre counts as eight metres of boulder. Tiny props (mushrooms,
-flowers, berry bushes) only need 2 m. That figure is a *preference*: nowhere in a Valheim forest has
-10 m of room from everything, so the search steps the requirement down and takes the **closest** spot
-honouring the best figure that patch of map can offer — never below `MinRoomMeters` (default 2 m) of
-real room, and widening its radius before it settles for less. The ground under the gate is the
-client's own heightmap recipe re-run on the server — biome blending and hoe/pickaxe terraforming
-included — and the frame's four corners and surroundings are checked so it neither floats off a slope
-nor wedges against a cliff. A death inside a dungeon opens the grave-side gate at the dungeon's
-entrance. A gate raised by a previous server run and forgotten is reaped automatically, so restarts
-never leave stray portals.
-
-**Both gates are immune to all damage** — not de-targeted, immune. Valheim never lets an attacker
-apply damage itself: every source, a troll's AoE swing and a fire's damage-over-time included, ends
-by sending an RPC to whichever machine *owns* the portal, and a routed RPC that finds no object on
-the receiving machine is dropped on the floor. A dedicated server never builds objects where players
-are, so a portal the server owns throws away every hit aimed at it. TortalPortal Lite holds that
-ownership against the server's own 2-second hand-off to nearby players, refuses both ways a portal
-can be deleted (including the one vanilla applies from any client without checking who sent it),
-no-ops every `WearNTear` path that could hurt the piece, writes 1,000,000,000 HP and the full wear
-immunity set for the moments a client holds a copy, blocks hammer removal, and keeps a watchdog that
-puts health and ownership back and counts every time it had to. Every 5 minutes the log says both
-ends are still standing and what the protection refused.
-
-The gate self-destroys once the grave is emptied or despawned. It no longer expires on a timer while
-the grave still stands: `GateTtlMinutes` (config section `41 - Targeted: Corpse Run`) defaults to `0`,
-meaning no limit, because a deep Mistlands or Ashlands corpse run routinely takes longer than the old
-30-minute cap allowed.
-
-### 📡 DestinationPrewarm
-**No walking through into a portal that just quietly stopped working.** The instant any managed
-portal's destination changes, DestinationPrewarm force-sends the new destination data to nearby
-players' clients immediately, so a re-point is never followed by someone walking through into a
-"dead" transit because their client hadn't received the update yet. `PrewarmRadius` (config section
-`16 - Routing: Delivery Pipeline`, default 30m) controls how far out that push reaches. It's
-always-on — a safety net, not an opt-in feature.
-
-### 🚄 Fast-Transit Mode & Parked Terminal
-**A portal the server walks you through, no swirl required.** A Parked Terminal is a managed portal
-kept permanently "unconnected" on purpose; instead of the normal portal-connection walk-through, the
-server itself detects a player stepping up to it and teleports them directly. Fast-Transit is the
-quicker variant of that same mechanism — a roughly 2-4 second fade instead of vanilla's roughly
-8-second swirl — used once the destination zone is confirmed already generated and safe to land in;
-otherwise it automatically falls back to the normal, slower transit rather than risk a bad landing.
-Both are declared in `routing.json`'s `parkedTerminals` section: `Distant:false` is Fast-Transit,
-`Distant:true` is the plain Parked Terminal base mechanism underneath it.
-
-### 📍 Live Portal Markers
-**A map pin that can actually disappear again.** Name any portal with a leading `#` in vanilla's own
-rename box — no client mod, just the game's stock UI — and it gets a labelled marker on every
-connected player's map, injected through vanilla's own persistent-event system. Rename the portal
-away from that `#` prefix and the marker vanishes with it; every other feedback surface this mod
-family uses is permanent once placed, which is exactly why this one exists. Off by default
-(`LiveMarkersEnabled`, config section `40 - Ux: Advanced Schemes`) and kept to a small radius, since
-a persistent event's radius also touches nearby spawners and weather.
-
-### 📤 BarrkBOT Portal Export
-**A live feed for your own tooling, not just your own eyes.** Writes
-`BepInEx/config/TortalPortalLite/barrkbot_portals.json` — per-player portal counts, cap/over-cap
-flags, and world totals — atomically (temp-file-then-swap, so nothing reading it ever catches a
-half-written file), on a floor of once every 60 seconds. Built directly against BarrkBOT's own
-published ingestion contract: no HTTP, no webhook, no auth — purely a file on this server's own disk
-for BarrkBOT (or anything else you point at it) to read on its own schedule. Force an immediate
-rewrite any time with `removekey tpl barrkbot`. Config section `84 - Ops: BarrkBot Export`
-(`Enabled`, default on; `IntervalSeconds`, default 60, floored at 60).
+| You | It |
+|---|---|
+| ⚓ **declare a phantom anchor** in `routing.json` | the server raises and keeps a gate there, or an invisible destination point, with nobody carrying stone out to build it |
+| 🔒 **declare a sealed gate** | it leads nowhere until a world key is set (a boss defeated, or any flag you choose), then opens to its destination |
+| 🚄 **declare a parked terminal** | the server walks players through it: a fast 2 to 4 s fade when the far side is ready, the normal trip when it is not |
+| 🪨 **give one gate an ore permit** in `economy.json` | ore and metal pass through that gate only, with an optional longer step-out |
+| 📡 **re-point a gate** | the new destination is pushed to nearby players at once (`PrewarmRadius`), so nobody walks into a dead gate |
 
 ---
 
-## 💻 Admin Console
+![ᚨ III · MARKS ON THE MAP](https://img.shields.io/badge/III-MARKS_ON_THE_MAP-16a34a?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNMyAxM1YxTTMgMUw4IDVNMyA1TDggOSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2VjYzliIiBzdHJva2Utd2lkdGg9IjIuNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8%2BPC9zdmc%2B)
 
-Every command is typed as `removekey tpl <verb> [args]` into an admin's own in-game console (`F5`)
-or chat — this piggybacks entirely on vanilla's own remote-command channel, so driving TortalPortal
-Lite from in-game needs no client mod either.
+**Name a portal with a leading `#` and it gets a marker on every player's map.**
 
-| Verb | What it does |
-| :--- | :--- |
-| `list` | Lists every portal the mod currently manages. |
-| `status` | A one-line summary of the mod's own running state. |
-| `health` | Runs an on-demand HealthScan pass immediately, instead of waiting for the next scheduled interval. |
-| `lock <x> <y> <z>` | Locks the portal at that position out of automated passes. |
-| `unlock <x> <y> <z>` | Reverses `lock`. |
-| `uninstall --clean-keys` | Prepares for removal, clearing the mod's own tracked keys and data before the plugin is pulled. |
-| `help` | Lists every verb with its arguments. |
-| `repair [--apply]` | See [Repair](#-repair) above — dry-run without `--apply`, writes fixes with it. |
-| `snapshot [name]` | Saves a snapshot of the world's current portal state, named or auto-named. |
-| `snapshots` | Lists saved snapshots. |
-| `restore <name> [--recreate]` | Restores a named snapshot; `--recreate` re-creates any portal the snapshot had that no longer exists in the world. |
-| `compat` | See [Compat](#-compat) above. |
-| `metrics` | See [Metrics](#-metrics) above. |
-| `barrkbot` | Forces an immediate rewrite of `barrkbot_portals.json` — see [BarrkBOT Portal Export](#-barrkbot-portal-export) above. |
-| `report <x> <y> <z>` | A detailed, single-portal readout for the portal at that position. |
+| You | It |
+|---|---|
+| 📍 **rename a gate `#Market`** in vanilla's own rename box | every connected player sees a labelled marker there |
+| ✏️ **rename it without the `#`** | the marker goes away again |
+| ⚙️ **turn it on** | `LiveMarkersEnabled` (off by default); it rides the game's own event system, so keep `LiveMarkersRadius` small |
 
 ---
 
-## 🔧 Configuration
+![ᛏ IV · THE SERVER KEEPS THE LAW](https://img.shields.io/badge/IV-THE_SERVER_KEEPS_THE_LAW-16a34a?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNNSAxM1YxTTEgNUw1IDFMOSA1IiBmaWxsPSJub25lIiBzdHJva2U9IiM3ZWNjOWIiIHN0cm9rZS13aWR0aD0iMi40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4%3D)
 
-Settings live in `BepInEx/config/wubarrk.tortalportallite.cfg`, split into numbered sections, each
-entry documented with its own description and range right in the file. **Edits are picked up
-live**: the file is polled every 5 seconds and applied automatically — no server restart needed for
-a config change to take effect.
+**Limits a plain client cannot dodge, and a portal network that checks itself.**
 
-### Server-Synced (Admin Controlled)
-| Section | What it covers |
-| :--- | :--- |
-| `1 - General` | `Enabled` — the master switch for the entire mod (default on). `AcceptUnverifiedBuild` — admin opt-in to let destructive passes run against a Valheim build or portal-prefab registry the mod hasn't itself verified (see Version Migration). Also the periodic server-log "still alive" Heartbeat. |
-| `40 - Ux: Advanced Schemes` | `LiveMarkersEnabled` (off by default), `LiveMarkersRadius`, `LiveMarkersReassertSeconds` — see Live Portal Markers above. |
-| `4 - Foundations: Health` | `HealthIntervalSeconds` — how often the background HealthScan pass re-checks the portal network (default 30s). |
-| `5 - Foundations: Repair` | `RepairDryRunDefault` — whether `removekey tpl repair` reports-only or writes fixes by default. |
-| `7 - Foundations: Metrics` | Settings behind `removekey tpl metrics` — portal counts, per-tag/biome/builder breakdowns, and route heuristics. |
-| `11 - Routing: Schedules and Conditions` | `SealedGateEvalSeconds` — how often a Sealed Gate's `GlobalKey` is re-checked (default 1s). |
-| `16 - Routing: Delivery Pipeline` | `PrewarmRadius` — how far out DestinationPrewarm force-sends a changed destination to nearby clients (default 30m). |
-| `41 - Targeted: Corpse Run` | `GateTtlMinutes` — how long a Corpse-Run Gate stands if the grave is never emptied; `0` (the default) means no limit, so it lives exactly as long as the grave. `ClearanceMeters` — edge-to-edge room every gate *prefers* from trees, rocks, pieces, portals and locations (default 10, range 1–30). `MinRoomMeters` — the hard floor of real room it will accept (default 2, range 0.5–10). `SearchRadiusMeters` — how far out from the tombstone / bed to look, widened automatically if nothing in it qualifies (default 40, range 5–150). `OffsetMeters` — minimum distance of the grave-side gate from the tombstone (default 2). `MaxGraveAgeMinutes` — skip graves older than this; `0` (default) means no limit. |
-| `155 - WildcardB: Portal Caps` | `PortalCapEnabled` (off by default) and `PortalCapPerCreator` (default 6) — the per-player portal limit and its enforcement. |
-
-### Local to Your Game
-| Setting | Section | What it does |
-| :--- | :--- | :--- |
-| File-system paths | *(various)* | Where this server keeps `routing.json`, `economy.json`, and its own snapshot/report output. Read straight off this machine's disk, never synced to any client, since they're specific to this server. |
-| `Enabled`, `IntervalSeconds` | `84 - Ops: BarrkBot Export` | See [BarrkBOT Portal Export](#-barrkbot-portal-export) above — local because it's writing a file to this server's own disk. |
-
-### Declaration Files
-Two of the features above aren't driven by the `.cfg` at all — they're declared directly in JSON
-files sitting next to it:
-
-- **`routing.json`** — `phantomAnchors` (Phantom Anchor Fabrication), `sealedGates`
-  (Progression-Gated Sealed Gate), and `parkedTerminals` (Fast-Transit Mode & Parked Terminal).
-- **`economy.json`** — `oreGates` (The Ore Gate), one entry per upgraded portal.
+| The law | What it means |
+|---|---|
+| 🚧 **Portal caps** | section 155 `Enabled` + `PerCreatorCap`: a portal built over the cap is removed a second later and the builder is told; standing portals are never touched |
+| 🩺 **A health check** | every 30 s the server looks for gates vanilla leaves broken: odd groups that share a tag, and links pointing at nothing |
+| 🩹 **Undoable repairs** | a dry run unless you say apply; a snapshot is taken first so a restore puts it all back |
+| 📊 **Metrics** | portal counts by tag, biome and builder, and the busiest routes |
+| 📤 **A feed for your bot** | `barrkbot_portals.json`: portals per player, who is over the cap, world totals |
 
 ---
 
-## 📦 Dependencies
+![ᛃ THE LEDGER · CORPSE RUN DEFAULTS](https://img.shields.io/badge/THE_LEDGER-CORPSE_RUN_DEFAULTS-3d3d3d?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNNCAyTDEgNUw0IDhNNiA2TDkgOUw2IDEyIiBmaWxsPSJub25lIiBzdHJva2U9IiM5NDk0OTQiIHN0cm9rZS13aWR0aD0iMi40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4%3D)
 
-> ⚠️ **Requires:** BepInEx (the Valheim pack, `denikson-BepInExPack_Valheim-5.4.2350` or newer) —
-> and only BepInEx.
+**What the corpse run is set to out of the box.** All set on the server.
 
-| Dependency | Why |
-| :--- | :--- |
-| **denikson-BepInExPack_Valheim** (5.4.2350) | The mod loader (also provides HarmonyX, which every patch in this mod runs on). |
+| Dial | Setting | Default | Range |
+|---|---|---|---|
+| corpse run on | `Enabled` (41) | **true** | on / off |
+| grave ward, minutes | `ArrivalWardMinutes` (41) | **1** | 0 to 5 |
+| damage the ward soaks | `ArrivalWardAbsorb` (41) | **10,000** | 200 to 1,000,000 |
+| room a gate prefers, m | `ClearanceMeters` (41) | **10** | 1 to 30 |
+| room it will accept, m | `MinRoomMeters` (41) | **2** | 0.5 to 10 |
+| search radius, m | `SearchRadiusMeters` (41) | **40** | 5 to 150 |
+| nearest to the grave, m | `OffsetMeters` (41) | **2** | 1 to 20 |
+| nearest to the bed, m | `OffsetMeters` (28) | **3** | 1 to 20 |
+| gate lifetime, minutes (0 = while the grave stands) | `GateTtlMinutes` (41) | **0** | 0 to 240 |
+| oldest grave gated, minutes (0 = any) | `MaxGraveAgeMinutes` (41) | **0** | 0 to 10,080 |
 
-## 📥 Installation
+---
 
-TortalPortal Lite is a **server-side-only** mod — install it once, on the server, and every
-connected player benefits with nothing to download, on any platform.
+![ᚠ THE TOOLBOX · QUICK START · COMMANDS](https://img.shields.io/badge/THE_TOOLBOX-QUICK_START_%C2%B7_COMMANDS-1b1b1b?style=for-the-badge&labelColor=8b1e1e&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNMyAxM1YxTTMgNUw4IDFNMyA5TDggNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZThjMzVhIiBzdHJva2Utd2lkdGg9IjIuNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8%2BPC9zdmc%2B)
 
-1. Install **BepInExPack Valheim** (`denikson-BepInExPack_Valheim-5.4.2350` or newer) on the server.
-2. Drop `TortalPortalLite.dll` into the server's `BepInEx/plugins` folder.
-3. Restart the server. That's it — no client install, no client config, nothing for players to do.
+**First ten minutes:** drop `TortalPortalLite.dll` into the server's `BepInEx/plugins` → restart → die somewhere safe and walk into the gate by your bed → run `removekey tpl status` as an admin to see what it is doing.
 
-<div align="center">
+<details>
+<summary>🛠️ <b>Admin commands</b> — typed in the in-game console (F5) or chat as an admin</summary>
 
-*A Valheim mod by Wubarrk.*
+Every command is `removekey tpl <verb>`, which rides vanilla's own remote-command channel, so no client mod is needed to drive it.
 
-</div>
+| Verb | Does |
+|---|---|
+| `status` · `list` · `help` | the mod's state, every portal it manages, every verb |
+| `health` | runs the health check now |
+| `repair` · `repair --apply` | lists what a repair would do; does it, after a snapshot |
+| `snapshot [name]` · `snapshots` · `restore <name> [--recreate]` | save, list and restore the portal network |
+| `lock <x> <y> <z>` · `unlock <x> <y> <z>` | keep one gate out of automated passes |
+| `report <x> <y> <z>` | everything about one gate |
+| `metrics` · `compat` · `barrkbot` | counts and routes; which other mods patch the same methods; rewrite the bot feed now |
+| `uninstall --clean-keys` | clears the mod's own data before you remove it |
+
+</details>
+
+<details>
+<summary>🛠️ <b>Declare gates in a file</b> — routing.json and economy.json</summary>
+
+Both sit beside the server's config and are read live.
+
+| File | Section | Declares |
+|---|---|---|
+| `routing.json` | `phantomAnchors` | `Name`, `Position`, `RotationY`, `Void` (true = an invisible point, false = a real gate) |
+| `routing.json` | `sealedGates` | `Name`, `Position`, `GlobalKey`, `Destination`, `SealedTag`, `OpenTag` |
+| `routing.json` | `parkedTerminals` | `Distant: false` = fast transit, `true` = the plain parked terminal |
+| `economy.json` | `oreGates` | `AllowAllItems`, optional `ExitDistance`, against one gate's position |
+
+</details>
+
+---
+
+![ᚷ MULTIPLAYER · WHO NEEDS WHAT](https://img.shields.io/badge/MULTIPLAYER-WHO_NEEDS_WHAT-1f4e79?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNMSAxTDkgMTNNOSAxTDEgMTMiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzgzOWRiNSIgc3Ryb2tlLXdpZHRoPSIyLjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjwvc3ZnPg%3D%3D)
+
+| 🌍 Works with vanilla players | 🏰 Needs it on the server | 🤝 Needs it on both ends |
+|---|---|---|
+| everything: every player, PC or console, uses the plain game | everything: it is a server-only mod | nothing |
+
+**Versions:** players never need it, so there is nothing to match. Keep the server on a build the mod has been checked against.
+
+---
+
+![ᛗ COMPATIBILITY · OTHER MODS](https://img.shields.io/badge/COMPATIBILITY-OTHER_MODS-2e5e3a?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNMSAxM1YxTDkgN005IDEzVjFMMSA3IiBmaWxsPSJub25lIiBzdHJva2U9IiM4Y2E2OTIiIHN0cm9rZS13aWR0aD0iMi40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4%3D)
+
+| Mod | How they get on |
+|---|---|
+| ⚠️ **TortalPortal (the full mod)** | do not run both: two corpse runs and two takeovers of every portal |
+| **Wonderland**, **GetOffMyLawn** | read and checked: both touch portal ownership only for their own objects; `removekey tpl compat` shows it |
+| **Client mods** | none needed; players with mods are unaffected |
+
+---
+
+![ᛚ SETTINGS · SERVER CONFIG](https://img.shields.io/badge/SETTINGS-SERVER_CONFIG-b8860b?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNMyAxM1YxTDggNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZDdiYzc4IiBzdHJva2Utd2lkdGg9IjIuNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8%2BPC9zdmc%2B)
+
+`BepInEx/config/wubarrk.tortalportallite.cfg` **on the server**, read live (checked every 5 s, no restart). `routing.json` and `economy.json` sit beside it.
+
+<details>
+<summary>🔒 <b>Server</b> — every setting lives on the server</summary>
+
+| Section | Settings |
+|---|---|
+| 1 - General | `Enabled` · `AcceptUnverifiedBuild` · `VerboseLogging` · `HeartbeatEnabled` · `HeartbeatIntervalMinutes` |
+| 41 - Corpse Run | `Enabled` · `ArrivalWardMinutes` · `ArrivalWardAbsorb` · `ClearanceMeters` · `MinRoomMeters` · `SearchRadiusMeters` · `OffsetMeters` · `GateTtlMinutes` · `MaxGraveAgeMinutes` |
+| 28 - Bed | `OffsetMeters`: how close to the bed the gate may stand |
+| 20 - Gate build | `MaintenanceIntervalSeconds` · `LockPhantomPieceRemoval` · `PhantomHealthOverride` · `PhantomExitDistance` |
+| 4 / 5 - Health and repair | `IntervalSeconds` · `AutoRepair` · `DryRunDefault` · `MaxActionsPerRun` |
+| 11 / 16 - Routing | `SealedGateEvalSeconds` · `PrewarmRadius` · `FastTransitTriggerRadius` |
+| 40 - Map markers | `LiveMarkersEnabled` · `LiveMarkersRadius` · `LiveMarkersReassertSeconds` |
+| 155 - Portal caps | `Enabled` · `PerCreatorCap` · `SweepSeconds` |
+| 83 / 84 - Snapshots and bot feed | `Retain` · `OnRepairApply` · `Enabled` · `IntervalSeconds` |
+
+Every entry carries its own description and range in the file.
+
+</details>
+
+---
+
+![ᛟ CREDITS · THANK YOU](https://img.shields.io/badge/CREDITS-THANK_YOU-1b1b1b?style=for-the-badge&labelColor=c9a227&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNMiAxM0w4IDZMNSAyTDIgNkw4IDEzIiBmaWxsPSJub25lIiBzdHJva2U9IiMxYjFiMWIiIHN0cm9rZS13aWR0aD0iMi40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4%3D)
+
+**Needs:** BepInExPack for Valheim · **Carries:** ServerSync by blaxxun · **Sibling:** *TortalPortal*, the full client + server mod · *Made by Wubarrk.*
+
+<details>
+<summary>ᛟ <b>The runes on this page</b> — every banner is sealed with one</summary>
+
+| Rune | Means | Seals |
+|---|---|---|
+| ![ᛉ Algiz](https://img.shields.io/badge/-ALGIZ-16a34a?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNNSAxM1YxTTUgNkwxIDJNNSA2TDkgMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2VjYzliIiBzdHJva2Utd2lkdGg9IjIuNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8%2BPC9zdmc%2B) | the elk, protection | the name: the server guards every gate |
+| ![ᛞ Dagaz](https://img.shields.io/badge/-DAGAZ-8b1e1e?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNMSAyVjEyTDkgMlYxMkwxIDIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2JmODM4MyIgc3Ryb2tlLXdpZHRoPSIyLjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjwvc3ZnPg%3D%3D) | dawn, a new day | what is new |
+| ![ᚾ Nauthiz](https://img.shields.io/badge/-NAUTHIZ-b8860b?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNNSAxVjEzTTIgNUw4IDkiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2Q3YmM3OCIgc3Ryb2tlLXdpZHRoPSIyLjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjwvc3ZnPg%3D%3D) | need, what must be | what you need to know first |
+| ![ᛇ Eihwaz](https://img.shields.io/badge/-EIHWAZ-16a34a?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNNSAxVjEzTTUgMUw4IDRNNSAxM0wyIDEwIiBmaWxsPSJub25lIiBzdHJva2U9IiM3ZWNjOWIiIHN0cm9rZS13aWR0aD0iMi40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4%3D) | the yew, endurance | the corpse run |
+| ![ᚱ Raidho](https://img.shields.io/badge/-RAIDHO-16a34a?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNMyAxM1YxTDggNEwzIDdMOCAxMyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2VjYzliIiBzdHJva2Utd2lkdGg9IjIuNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8%2BPC9zdmc%2B) | the ride, the road | the roads the server builds |
+| ![ᚨ Ansuz](https://img.shields.io/badge/-ANSUZ-16a34a?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNMyAxM1YxTTMgMUw4IDVNMyA1TDggOSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2VjYzliIiBzdHJva2Utd2lkdGg9IjIuNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8%2BPC9zdmc%2B) | Odin's word, a message | marks on the map |
+| ![ᛏ Tiwaz](https://img.shields.io/badge/-TIWAZ-16a34a?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNNSAxM1YxTTEgNUw1IDFMOSA1IiBmaWxsPSJub25lIiBzdHJva2U9IiM3ZWNjOWIiIHN0cm9rZS13aWR0aD0iMi40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4%3D) | Tyr, law and justice | the server's law: caps, health, repair |
+| ![ᛃ Jera](https://img.shields.io/badge/-JERA-3d3d3d?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNNCAyTDEgNUw0IDhNNiA2TDkgOUw2IDEyIiBmaWxsPSJub25lIiBzdHJva2U9IiM5NDk0OTQiIHN0cm9rZS13aWR0aD0iMi40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4%3D) | the harvest, the year's reckoning | the ledger of defaults |
+| ![ᚠ Fehu](https://img.shields.io/badge/-FEHU-1b1b1b?style=for-the-badge&labelColor=8b1e1e&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNMyAxM1YxTTMgNUw4IDFNMyA5TDggNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZThjMzVhIiBzdHJva2Utd2lkdGg9IjIuNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8%2BPC9zdmc%2B) | cattle, wealth earned | the toolbox |
+| ![ᚷ Gebo](https://img.shields.io/badge/-GEBO-1f4e79?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNMSAxTDkgMTNNOSAxTDEgMTMiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzgzOWRiNSIgc3Ryb2tlLXdpZHRoPSIyLjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjwvc3ZnPg%3D%3D) | the gift, give and take | multiplayer |
+| ![ᛗ Mannaz](https://img.shields.io/badge/-MANNAZ-2e5e3a?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNMSAxM1YxTDkgN005IDEzVjFMMSA3IiBmaWxsPSJub25lIiBzdHJva2U9IiM4Y2E2OTIiIHN0cm9rZS13aWR0aD0iMi40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4%3D) | humankind, the folk | other mods |
+| ![ᛚ Laguz](https://img.shields.io/badge/-LAGUZ-b8860b?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNMyAxM1YxTDggNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZDdiYzc4IiBzdHJva2Utd2lkdGg9IjIuNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8%2BPC9zdmc%2B) | water, the flow | the settings |
+| ![ᛟ Othala](https://img.shields.io/badge/-OTHALA-1b1b1b?style=for-the-badge&labelColor=c9a227&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNMiAxM0w4IDZMNSAyTDIgNkw4IDEzIiBmaWxsPSJub25lIiBzdHJva2U9IiMxYjFiMWIiIHN0cm9rZS13aWR0aD0iMi40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4%3D) | the homestead, heritage | the credits |
+
+</details>

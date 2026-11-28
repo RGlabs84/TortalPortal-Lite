@@ -31,9 +31,29 @@ namespace TortalPortalLite.Subsystems.Foundations
         /// are unchanged; the 19 changed types changed outside every member this mod patches or calls -
         /// including TerrainComp, whose changes (Awake, ApplyOperation, PaintCleared, .cctor) miss
         /// Load/Save/ApplyToHeightmap, the only TerrainComp members TargetedGroundProbe's wire-format reader
-        /// depends on.
+        /// depends on. 1.0.17 (2026-10-06): asmdiff of the 1.0.16 and 1.0.17 server assemblies - six types
+        /// changed (ItemDrop, ItemDrop.ItemData, Inventory, VariantDialog, Version, ZDOMan), no member was
+        /// removed or re-signed. The only one this mod calls into is ZDOMan, and its single change is the body
+        /// of the private save helper AddObjectsPerChunk, which this mod neither patches nor calls (it uses
+        /// GetZDO, CreateNewZDO, DestroyZDO, GetPortals/GetPortalList/SetDirtyPortals, ForceSendZDO, the
+        /// RPC_ZDOData/RPC_DestroyZDO/HandleDestroyedZDO patch targets and m_objectsBySector, all unchanged).
+        /// Version changed only in its .cctor (CurrentVersion = 1.0.17), which is what this check reads.
+        /// 1.0.21 (2026-11-01; 1.0.20 was never checked here and is not listed): asmdiff of the 1.0.17 and 1.0.21 server
+        /// assemblies - 60 types changed, 7 methods removed, none of them a member this mod patches or calls. Checked against every
+        /// patch target: Game.ConnectPortals/FindRandomUnconnectedPortal/SetConnection/RPC_SetConnection, ZDOMan.RPC_ZDOData/
+        /// RPC_DestroyZDO/HandleDestroyedZDO/DestroyZDO, ZDO.SetOwner/SetOwnerInternal, ZRoutedRpc.RPC_RoutedRPC, ZRpc.HandlePackage,
+        /// Terminal.TryRunCommand/commands, ZNetScene.Awake, FejdStartup.ShowConnectError, ZNet.Awake/OnNewConnection/Shutdown/Disconnect
+        /// and the WearNTear Damage/ApplyDamage/UpdateWear/Remove/RPC_Remove/Destroy set are all unchanged. ZNet.RPC_PeerInfo (ServerSync's
+        /// prefix target) changed only its network-version constant 40 -> 41; WearNTear changed UpdateSupport/ClearCachedSupport/.ctor, none
+        /// patched; ZDOMan changed SaveChunk/ConvertInventories, neither used. The portal registry (ZDOMan portal list, ZDOVars keys,
+        /// TerrainComp, ZoneSystem.GetZone, ZDOMan.FindSectorObjects) is unchanged; the cheat flag (ZDOVars.s_cheated -> int 2) is not read here.
         /// </summary>
-        private static readonly HashSet<string> VerifiedBuilds = new HashSet<string> { "1.0.7", "1.0.12", "1.0.15", "1.0.16" };
+        /// 1.0.30 and 1.0.31 (2026-11-27, read from libs-Tools VALHEIM-1.0.30/1.0.31-CHANGES-AND-VETTING-FACTS.md against every
+        /// patch target listed above): 1.0.30 moved ZDOMan.ZDOPeer private -> public (used here by RoutingReadinessGate; a widening,
+        /// compiles unchanged), re-signed ZDOExtraData.GetData/ZDO.Update/ZDO.SetSector (none used here), changed WearNTear.UpdateSupport
+        /// (not patched) and ZNet.RPC_PeerInfo's network constant 41 -> 42 (ServerSync's prefix only). 1.0.31 removed no public member
+        /// and touched none of these types. Built against the 1.0.31 server assemblies with 0 errors.
+        private static readonly HashSet<string> VerifiedBuilds = new HashSet<string> { "1.0.7", "1.0.12", "1.0.15", "1.0.16", "1.0.17", "1.0.21", "1.0.30", "1.0.31" };
 
         public static bool IsVerifiedBuild { get; private set; }
         public static bool PortalPrefabHashSane { get; private set; }

@@ -1,5 +1,112 @@
 # Changelog
 
+## 1.1.0
+
+The corpse run catches up with the full TortalPortal (1.5.x to 1.6.5), cut down to what a server can do for the plain game.
+
+### Added
+- **The grave ward.** When a player lands at their grave through the corpse gate, the server puts vanilla's own Staff of
+  Protection shield (`Staff_shield`) on them: `ArrivalWardMinutes` long (default 1, 0 = off; vanilla shields last whole
+  minutes), soaking `ArrivalWardAbsorb` damage (default 10,000, so effectively unbreakable). It stops every blow, arrow, fall
+  and drowning hit. It cannot end on a swing (no server can see one), and burning or poison already ticking still lands.
+  Granted through the game's own `RPC_AddStatusEffect`, so players need nothing.
+
+### Changed
+- **The bed-side gate opens where the player really wakes.** The server waits (up to 60 s) for the respawn and anchors the
+  gate at the new character's first position. Through 1.0.x it took "the most recently seen bed this player owns", and the
+  game never clears a bed's owner, so a player with several claimed beds got whichever the sweep saw last.
+- **The placement search widens once, to at most 100 m** (was twice, to 200 m), and skips a widening that would re-scan the
+  same ground: shorter server hitches on a death in dense terrain.
+- The toast now says to step into the arch, and "where you woke" instead of "at the world spawn".
+- **Verified on Valheim 1.0.30 and 1.0.31.** Every patch target was checked against the 1.0.30 and 1.0.31 change notes; the
+  only touched types are a private-to-public move and a network constant. Repairs refused on these builds until now.
+
+### Fixed
+- **Switching the corpse run off left its gates standing for good**: the engine just stopped, nothing tore them down, and
+  after a restart they were permanent dead frames. Off now takes every gate down, and leftovers are still reaped.
+- **The "most open spot" fallback ranked a flower as worse than a boulder** (the 2 m floor for small props dropped out when
+  ranking), so a crowded spot could steer a gate into rocks. Ranking now keeps the floor.
+- **A gate could be placed at the world origin** (usually open ocean) when no bed, temple or position was known. Now the
+  raise waits and retries instead.
+- **Re-mints were unlimited and a failed mint cost nothing**, so a broken prefab or a client sending destroys could loop for
+  ever. Now at most 6 per gate, then it closes and the player is told.
+- **A raise that failed 15 times was given up for the rest of the run.** Now 5 tries (2, 4, 6, 8 s apart), then the same
+  grave is tried again a minute later.
+- **The "gate opened" toast could go to the dying body** before respawn. It now waits until the player is up.
+
+### Package
+- The store page is rebuilt to README schema v3.1, and the package now carries `TortalPortalLite.pdb` (matching the DLL).
+- One zip for Hexium and Thunderstore.
+
+## 1.0.11
+
+### Changed
+- **`1.0.21` added to the verified-build list.** An asmdiff of the 1.0.17 and 1.0.21 server assemblies (60 types changed, 7
+  methods removed) was read against every Harmony target and game call this mod makes: none of them is a changed member. The
+  only change on a type the mod patches is `ZNet.RPC_PeerInfo` (network version 40 to 41, which is what ServerSync's prefix sits
+  on); `WearNTear` changed only its support cache, which the mod does not patch. `1.0.20` was never checked and is not on the list,
+  so on 1.0.20 the reassert/repair passes still refuse unless `AcceptUnverifiedBuild` is on. See
+  `Subsystems/Foundations/VersionMigration.cs`.
+- **Rebuilt and checked against Valheim 1.0.21** (network version 41): a static reference check against both the client and
+  dedicated-server assemblies, plus a headless 1.0.21 dedicated-server boot.
+- Website link moved to https://www.rossgilsonlabs.dev.
+- Needs BepInExPack Valheim 5.4.2360.
+- No behaviour change on 1.0.17 or earlier.
+
+## 1.0.10
+
+### Changed
+- **`1.0.17` added to the verified-build list.** On 1.0.17 the version gate refused the reassert/repair
+  passes ("outside this mod's verified build list") until it was added. An asmdiff of the 1.0.16 and
+  1.0.17 server assemblies shows six changed types (`ItemDrop`, `ItemDrop.ItemData`, `Inventory`,
+  `VariantDialog`, `Version`, `ZDOMan`) and no removed or re-signed member. The only one this mod calls into
+  is `ZDOMan`, and its single change is the body of the private save helper `AddObjectsPerChunk`, which this
+  mod neither patches nor calls; `Version` changed only in its `.cctor` (`CurrentVersion` = 1.0.17). See
+  `Subsystems/Foundations/VersionMigration.cs`.
+- **Rebuilt against Valheim 1.0.17** (client build 25730771 / dedicated server build 25730807, network
+  version 40, unchanged from 1.0.16) and re-verified: a static reference check against both the client and
+  dedicated-server assemblies, plus a headless 1.0.17 dedicated-server boot.
+- No behaviour change on 1.0.16 or earlier. Includes the 1.0.9 portal-cap fix below for any server still
+  on 1.0.8.
+
+## 1.0.9
+
+Server-Enforced Portal Caps (feature 10) now removes the portal that was just built, never an older
+one, and never touches a portal that already exists.
+
+### Fixed
+
+- **A player at the cap lost their *other* portals and kept the new one.** The engine chose its victims
+  by sorting each creator's portals on `ZDO.DataRevision` and taking the highest, on the belief that it
+  is a creation-time proxy. It is a per-ZDO write counter - `ZDO.IncreaseDataRevision` is
+  `DataRevision++` (`:73879`) and `ZDO.Load` resets it to 0 (`:74601`) - so a portal that has been
+  tagged and paired outranks one placed a second ago. On the live server a player already holding 12
+  who built three more in a few seconds lost a portal built 14 minutes earlier, then one built about two
+  hours earlier, and only then the portal they had just placed. The players' report was exactly this:
+  "it destroys your other portals rather than preventing you from building".
+
+### Changed
+
+- **A portal is judged once, when it first appears.** `PortalCapTracker` keeps the set of portals it
+  has already seen. A portal that first shows up while its creator already holds `cap` of them is the
+  one removed; when several arrive together the first-built is kept. Nothing is ranked any more, so an
+  existing portal can never be picked. (A stock client still cannot be stopped from placing the piece -
+  it builds locally and the server only sees the ZDO arrive - so removing it about a second later is
+  the server-side form of "you can't build another".)
+- **Existing portals are never removed.** Switching the cap on, lowering it, or restarting with
+  someone already over it used to destroy the excess; now that player just can't build more until they
+  are back under the cap. Everything present when watching starts counts as already existing: the first
+  census snapshot after startup, a cap switched off and on again, a gap of 15 s or more between engine
+  updates, and any snapshot taken while no player is connected. The log says how many portals it is
+  watching and names any creator already over the cap.
+- **The message says what happened:** "Portal limit reached (12 of 12). The portal you just built was
+  removed - dismantle an old one to make room." (was "Your newest extra portal was removed."). One
+  message per burst, and the removal log line now carries the portal's tag.
+- **Each census snapshot is evaluated once** instead of re-tallied on nearly every frame (the
+  `RpcZdoDataHook` fast path fires after every incoming ZDO packet, and the old sweep rebuilt its
+  per-creator lists each time). Counting is unchanged: every portal in the census, charged to its
+  `s_creator`; a linked pair is two; portals with no creator are not counted.
+
 ## 1.0.8
 
 Corpse-Run Gate (feature 11) hardened on both of its promises: both ends always appear, and neither

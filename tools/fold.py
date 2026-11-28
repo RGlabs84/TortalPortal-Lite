@@ -12,6 +12,7 @@ import hashlib
 import json
 import pathlib
 import re
+import subprocess
 import sys
 import zipfile
 
@@ -30,6 +31,23 @@ def main() -> int:
     staged_dll = dist_dir / "plugins" / "TortalPortalLite.dll"
 
     print("=== Hex Fold: TortalPortal Lite ===")
+
+    # 0. Forge the store README from README.src.md (README schema v3.1). Never edit HexiumDist/README.md.
+    libs = next((p for p in (repo_root.parent / "libs-Tools", repo_root.parent.parent / "libs-Tools") if (p / "readme-forge").is_dir()), None)
+    if libs is None:
+        print("ERROR: libs-Tools/readme-forge not found beside this repo", file=sys.stderr)
+        return 1
+    forge = [sys.executable, "-I", str(libs / "readme-forge" / "forge_readme.py"), str(repo_root / "README.src.md"),
+             str(dist_dir / "README.md"), "--manifest", str(manifest_path), "--code-root", str(repo_root)]
+    if "--check-badges" in sys.argv:
+        forge.append("--check-badges")
+    print("[0/5] Forging README.md from README.src.md...")
+    if subprocess.run(forge).returncode != 0:
+        print("ERROR: the README did not forge - fix README.src.md", file=sys.stderr)
+        return 1
+    if not (dist_dir / "README.md").read_text(encoding="utf-8").startswith("<!-- README schema v3 -->"):
+        print("ERROR: README.md line 1 is not the schema v3 marker", file=sys.stderr)
+        return 1
 
     # 1. Read and verify version from manifest.json
     if not manifest_path.is_file():
@@ -81,6 +99,17 @@ def main() -> int:
     dll_sha256 = hashlib.sha256(dll_bytes).hexdigest()
     print(f"      DLL SHA256: {dll_sha256}")
 
+    # The matching PDB ships with every package (studio rule 2026-11-20), checked by libs-Tools/pdb_match.py.
+    release_pdb = release_dll.with_suffix(".pdb")
+    staged_pdb = staged_dll.with_suffix(".pdb")
+    if not release_pdb.is_file():
+        print(f"ERROR: Built PDB not found at {release_pdb}", file=sys.stderr)
+        return 1
+    staged_pdb.write_bytes(release_pdb.read_bytes())
+    if subprocess.run([sys.executable, "-I", str(libs / "pdb_match.py"), str(staged_dll)]).returncode != 0:
+        print("ERROR: pdb_match.py: the PDB does not match the DLL, or it records a home path", file=sys.stderr)
+        return 1
+
     # 3. Clean up superseded zip files
     print("[3/5] Cleaning superseded archives...")
     for old_zip in dist_dir.glob("TortalPortalLite-v*.zip"):
@@ -88,7 +117,7 @@ def main() -> int:
         old_zip.unlink()
 
     # 4. Pack the release zip
-    zip_name = f"TortalPortalLite-v{ver}-hexium.zip"
+    zip_name = f"TortalPortalLite-v{ver}.zip"   # one zip for Hexium AND Thunderstore
     zip_path = dist_dir / zip_name
     print(f"[4/5] Packing {zip_name}...")
 
@@ -100,6 +129,7 @@ def main() -> int:
             return 1
         entries.append((fname, fpath))
     entries.append(("plugins/TortalPortalLite.dll", staged_dll))
+    entries.append(("plugins/TortalPortalLite.pdb", staged_pdb))
 
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for arcname, fpath in entries:

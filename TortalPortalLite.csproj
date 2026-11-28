@@ -4,7 +4,7 @@
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>TortalPortalLite</AssemblyName>
     <RootNamespace>TortalPortalLite</RootNamespace>
-    <Version>1.0.8</Version>
+    <Version>1.1.0</Version>
     <LangVersion>12.0</LangVersion>
     <Nullable>enable</Nullable>
     <!-- Same rationale as Wonderland.csproj: these are nullable-reference-type static-analysis
@@ -13,6 +13,11 @@
     <NoWarn>CS8600;CS8602;CS8603;CS8604;CS8618;CS8625</NoWarn>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Deterministic>true</Deterministic>
+    <!-- 1.1.0, studio rule 2026-11-20: ship the PDB that matches the DLL. PathMap: no builder's home path in the DLL or PDB;
+         no SourceLink: it would embed the local repo path and the git commit. -->
+    <PathMap>$(MSBuildProjectDirectory)=TortalPortalLite</PathMap>
+    <DebugType>portable</DebugType>
+    <EnableSourceLink>false</EnableSourceLink>
   </PropertyGroup>
 
   <!--
@@ -27,34 +32,39 @@
     NOTE ON THE RELATIVE PATH: Wonderland.csproj (the sibling mod this project was forked from)
     uses "..\libs-Tools\..." here, which resolves to "SERVER SIDE ONLY\libs-Tools" - that folder
     does not exist. The real libs-Tools is two levels up from this project
-    (WubarrkCODING\libs-Tools), so this csproj uses "..\..\libs-Tools\..." instead. Confirmed by
+    (WubarrkCODING\ValheimMods\libs-Tools), so this csproj uses "$(LibsTools)\..." instead. Confirmed by
     directly checking both paths before writing this file.
   -->
+  <PropertyGroup>
+    <!-- Flat layout (~/WubarrkCODING/libs-Tools beside this repo) first, the old ValheimMods/SERVER SIDE ONLY layout second. -->
+    <LibsTools Condition="'$(LibsTools)' == '' And Exists('$(MSBuildProjectDirectory)/../libs-Tools/1.0/server/assembly_valheim.dll')">$(MSBuildProjectDirectory)/../libs-Tools</LibsTools>
+    <LibsTools Condition="'$(LibsTools)' == ''">$(MSBuildProjectDirectory)/../../libs-Tools</LibsTools>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.1" PrivateAssets="all" />
     <Reference Include="0Harmony">
-      <HintPath>..\..\libs-Tools\0Harmony.dll</HintPath>
+      <HintPath>$(LibsTools)\0Harmony.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="BepInEx">
-      <HintPath>..\..\libs-Tools\BepInEx.dll</HintPath>
+      <HintPath>$(LibsTools)\BepInEx.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="assembly_valheim">
-      <HintPath>..\..\libs-Tools\1.0\server\assembly_valheim.dll</HintPath>
+      <HintPath>$(LibsTools)\1.0\server\assembly_valheim.dll</HintPath>
       <Publicize>true</Publicize>
       <Private>False</Private>
     </Reference>
     <Reference Include="assembly_utils">
-      <HintPath>..\..\libs-Tools\1.0\server\assembly_utils.dll</HintPath>
+      <HintPath>$(LibsTools)\1.0\server\assembly_utils.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="UnityEngine">
-      <HintPath>..\..\libs-Tools\1.0\server\UnityEngine.dll</HintPath>
+      <HintPath>$(LibsTools)\1.0\server\UnityEngine.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="UnityEngine.CoreModule">
-      <HintPath>..\..\libs-Tools\1.0\server\UnityEngine.CoreModule.dll</HintPath>
+      <HintPath>$(LibsTools)\1.0\server\UnityEngine.CoreModule.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <!-- Collider shape classes (BoxCollider/MeshCollider/...) live here, not in CoreModule.
@@ -62,20 +72,20 @@
          no physics scene involved - to size each obstacle's footprint. Present in the dedicated
          server's Managed folder (it runs PhysX for ghost-zone generation). -->
     <Reference Include="UnityEngine.PhysicsModule">
-      <HintPath>..\..\libs-Tools\1.0\server\UnityEngine.PhysicsModule.dll</HintPath>
+      <HintPath>$(LibsTools)\1.0\server\UnityEngine.PhysicsModule.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <!-- ServerSync.cs's client-side config-mismatch popup touches TMP_Text/MaskableGraphic directly. -->
     <Reference Include="Unity.TextMeshPro">
-      <HintPath>..\..\libs-Tools\1.0\server\Unity.TextMeshPro.dll</HintPath>
+      <HintPath>$(LibsTools)\1.0\server\Unity.TextMeshPro.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="UnityEngine.UI">
-      <HintPath>..\..\libs-Tools\1.0\server\UnityEngine.UI.dll</HintPath>
+      <HintPath>$(LibsTools)\1.0\server\UnityEngine.UI.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="Splatform">
-      <HintPath>..\..\libs-Tools\1.0\server\Splatform.dll</HintPath>
+      <HintPath>$(LibsTools)\1.0\server\Splatform.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <!-- Plain .NET Framework BCL assembly, resolved from the installed net472 reference assemblies. -->
@@ -89,7 +99,7 @@
       version-mismatch problem REFERENCE-DLL-PROVENANCE.md documents for the game's own copy.
     -->
     <Reference Include="Newtonsoft.Json">
-      <HintPath>..\..\libs-Tools\Newtonsoft.Json.dll</HintPath>
+      <HintPath>$(LibsTools)\Newtonsoft.Json.dll</HintPath>
       <Private>False</Private>
     </Reference>
   </ItemGroup>

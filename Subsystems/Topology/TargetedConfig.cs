@@ -28,6 +28,8 @@ namespace TortalPortalLite.Subsystems.Topology
         public static ConfigEntry<float>? CorpseRunClearanceMeters;
         public static ConfigEntry<float>? CorpseRunMinRoomMeters;
         public static ConfigEntry<float>? CorpseRunMaxGraveAgeMinutes;
+        public static ConfigEntry<int>? CorpseRunArrivalWardMinutes;
+        public static ConfigEntry<float>? CorpseRunArrivalWardAbsorb;
 
         public static void Bind(ConfigFile config, ConfigSync configSync)
         {
@@ -57,13 +59,20 @@ namespace TortalPortalLite.Subsystems.Topology
             CorpseRunOffsetMeters = ConfigBinder.BindSynced(config, configSync, sCorpseRun, "OffsetMeters", 2f,
                 "Minimum distance from the tombstone at which the grave-side gate may stand.", 1f, 20f);
             CorpseRunSearchRadiusMeters = ConfigBinder.BindSynced(config, configSync, sCorpseRun, "SearchRadiusMeters", 40f,
-                "How far out from the tombstone (and from the bed) to look for a spot on dry, level ground. Rings are scanned outward, so the gate lands as close as the ground and the obstacles allow. If nowhere inside this radius can offer even MinRoomMeters of room, the radius is widened automatically (up to 4x, capped at 200 m) rather than accepting a spot jammed into a rock.", 5f, 150f);
+                "How far out from the tombstone (and from the bed) to look for a spot on dry, level ground. Rings are scanned outward, so the gate lands as close as the ground and the obstacles allow. If nowhere inside this radius can offer even MinRoomMeters of room, the radius is widened automatically (once, to twice the radius and at most 100 m) rather than accepting a spot jammed into a rock.", 5f, 150f);
             CorpseRunClearanceMeters = ConfigBinder.BindSynced(config, configSync, sCorpseRun, "ClearanceMeters", 10f,
                 "How much room a corpse-run gate PREFERS: no tree, rock, building piece, portal or generated location within this many metres of the portal frame, measured edge-to-edge from each object's collider extents rather than its pivot (tiny props like mushrooms and flowers only ever need 2 m). This is a preference, not a requirement - the search tries it first, then progressively smaller requirements down to MinRoomMeters, and takes the closest spot that honours the best one this patch of map can actually offer. Through 1.0.7 it was all-or-nothing, and since nowhere in a Valheim forest has 10-15 m of room from everything, every single gate fell through to a last-ditch 'most open spot' that could land 40 m from the bed.", 1f, 30f);
             CorpseRunMinRoomMeters = ConfigBinder.BindSynced(config, configSync, sCorpseRun, "MinRoomMeters", 2f,
                 "The hard floor: real edge-to-edge room the portal frame must have, beyond its own 1.25 m footprint. The search never accepts less while any spot in the (automatically widened) radius can offer it - a gate 80 m away that a player can actually walk into beats one 20 m away wedged inside a boulder.", 0.5f, 10f);
             CorpseRunMaxGraveAgeMinutes = ConfigBinder.BindSynced(config, configSync, sCorpseRun, "MaxGraveAgeMinutes", 0f,
                 "Skip raising a gate for a grave older than this, measured from the tombstone's own recorded time of death. 0 (the default) means no limit - any grave still standing was never recovered, so a gate to it is as useful as one raised at the moment of death. Raise it above 0 only if you would rather week-old graves were left alone after a restart.", 0f, 10080f);
+            // 1.1.0: the grave ward, done the only way a server can for a vanilla client - by granting vanilla's own
+            // Staff of Protection shield (SE "Staff_shield") through SEMan's routed RPC_AddStatusEffect. Its length is
+            // 60 s per item level (so whole minutes), and it soaks every hit until AbsorbDamage is spent.
+            CorpseRunArrivalWardMinutes = ConfigBinder.BindSyncedInt(config, configSync, sCorpseRun, "ArrivalWardMinutes", 1,
+                "The grave ward: when a player steps out of their corpse gate at the grave, the server puts the Staff of Protection's shield on them for this many minutes (vanilla shields last in whole minutes). The shield takes every blow, arrow, fall and drowning hit until ArrivalWardAbsorb damage is spent. It does not stop burning or poison already ticking, and it does not end when they swing. 0 turns the ward off.", 0, 5);
+            CorpseRunArrivalWardAbsorb = ConfigBinder.BindSynced(config, configSync, sCorpseRun, "ArrivalWardAbsorb", 10000f,
+                "How much damage the grave ward soaks before it breaks (vanilla adds 300 per world level on top). The default makes it effectively unbreakable for its length.", 200f, 1000000f);
         }
     }
 }
