@@ -3,7 +3,7 @@
 # 🌀 TortalPortal Lite
 
 ![ᛉ TORTALPORTAL LITE · THE SERVER GUARDS EVERY GATE](https://img.shields.io/badge/TORTALPORTAL_LITE-THE_SERVER_GUARDS_EVERY_GATE-16a34a?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNNSAxM1YxTTUgNkwxIDJNNSA2TDkgMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2VjYzliIiBzdHJva2Utd2lkdGg9IjIuNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8%2BPC9zdmc%2B)
-![VERSION · 1.1.0](https://img.shields.io/badge/VERSION-1.1.0-8b1e1e?style=for-the-badge&labelColor=1b1b1b)
+![VERSION · 1.1.1](https://img.shields.io/badge/VERSION-1.1.1-8b1e1e?style=for-the-badge&labelColor=1b1b1b)
 ![SERVER ONLY · NOTHING FOR PLAYERS TO INSTALL](https://img.shields.io/badge/SERVER_ONLY-NOTHING_FOR_PLAYERS_TO_INSTALL-1f4e79?style=for-the-badge&labelColor=1b1b1b)
 
 | 💀 **Corpse run** | 🛡️ **Grave ward** | 🎮 **Crossplay** | 🧰 **0 installs** |
@@ -29,7 +29,7 @@ Die, and a gate to your grave opens where you wake up, with a shield waiting at 
 | **land at your grave** through your corpse gate | the server puts the Staff of Protection's shield on you for `ArrivalWardMinutes` minute(s), soaking `ArrivalWardAbsorb` damage: blows, arrows, falls and drowning |
 | **woke at a different bed than last time** | the gate now opens where you really woke, not at whichever of your beds the server saw last |
 | **run a server that switches the corpse run off** | every standing gate comes down at once; none are left behind as dead frames |
-| **run Valheim 1.0.31** | the health check and repairs run again: 1.0.30 and 1.0.31 are on the verified list |
+| **run Valheim 1.0.30, 1.0.31 or 1.0.32** | the health check and repairs run: all three are on the verified list (1.0.32 since 1.1.1) |
 
 🔹 Also: placement no longer steers a gate into rocks to dodge flowers, the search widens once instead of twice (shorter hitches on a death), and a gate is never placed at the world origin.
 
@@ -42,7 +42,7 @@ Die, and a gate to your grave opens where you wake up, with a shield waiting at 
 | 🏰 | you run a **dedicated server** | install it there only. Players install nothing, on any platform. |
 | ⚠️ | you also run the full **TortalPortal** | pick one. Both raise corpse gates and both take over portals. |
 | 🛡️ | you want the grave ward | it is vanilla's own shield, granted by the server: it lasts whole minutes, it does not end when you swing, and burning or poison already on you keeps ticking |
-| 🚦 | a Valheim update lands before this mod's next release | repairs refuse to write on a build the mod has not been checked against (verified up to 1.0.31). `AcceptUnverifiedBuild` overrides it, at your own risk. |
+| 🚦 | a Valheim update lands before this mod's next release | repairs refuse to write on a build the mod has not been checked against (verified up to 1.0.32). `AcceptUnverifiedBuild` overrides it, at your own risk. |
 
 ---
 

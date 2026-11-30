@@ -23,7 +23,7 @@ Die, and a gate to your grave opens where you wake up, with a shield waiting at 
 
 ---
 
-{{rune ᛞ | NEW IN {{version}} | THE GRAVE WARD | 8b1e1e}}
+{{rune ᛞ | NEW IN 1.1.0 | THE GRAVE WARD | 8b1e1e}}
 
 **Step out of your corpse gate and a shield is already on you. Gear up before what killed you gets a second go.**
 
@@ -32,7 +32,7 @@ Die, and a gate to your grave opens where you wake up, with a shield waiting at 
 | **land at your grave** through your corpse gate | the server puts the Staff of Protection's shield on you for {{key ArrivalWardMinutes}} minute(s), soaking {{key ArrivalWardAbsorb}} damage: blows, arrows, falls and drowning |
 | **woke at a different bed than last time** | the gate now opens where you really woke, not at whichever of your beds the server saw last |
 | **run a server that switches the corpse run off** | every standing gate comes down at once; none are left behind as dead frames |
-| **run Valheim 1.0.31** | the health check and repairs run again: 1.0.30 and 1.0.31 are on the verified list |
+| **run Valheim 1.0.30, 1.0.31 or 1.0.32** | the health check and repairs run: all three are on the verified list (1.0.32 since 1.1.1) |
 
 🔹 Also: placement no longer steers a gate into rocks to dodge flowers, the search widens once instead of twice (shorter hitches on a death), and a gate is never placed at the world origin.
 
@@ -45,7 +45,7 @@ Die, and a gate to your grave opens where you wake up, with a shield waiting at 
 | 🏰 | you run a **dedicated server** | install it there only. Players install nothing, on any platform. |
 | ⚠️ | you also run the full **TortalPortal** | pick one. Both raise corpse gates and both take over portals. |
 | 🛡️ | you want the grave ward | it is vanilla's own shield, granted by the server: it lasts whole minutes, it does not end when you swing, and burning or poison already on you keeps ticking |
-| 🚦 | a Valheim update lands before this mod's next release | repairs refuse to write on a build the mod has not been checked against (verified up to 1.0.31). {{key AcceptUnverifiedBuild}} overrides it, at your own risk. |
+| 🚦 | a Valheim update lands before this mod's next release | repairs refuse to write on a build the mod has not been checked against (verified up to 1.0.32). {{key AcceptUnverifiedBuild}} overrides it, at your own risk. |
 
 ---
 

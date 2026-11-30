@@ -4,7 +4,7 @@
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>TortalPortalLite</AssemblyName>
     <RootNamespace>TortalPortalLite</RootNamespace>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <LangVersion>12.0</LangVersion>
     <Nullable>enable</Nullable>
     <!-- Same rationale as Wonderland.csproj: these are nullable-reference-type static-analysis
@@ -15,7 +15,8 @@
     <Deterministic>true</Deterministic>
     <!-- 1.1.0, studio rule 2026-11-20: ship the PDB that matches the DLL. PathMap: no builder's home path in the DLL or PDB;
          no SourceLink: it would embed the local repo path and the git commit. -->
-    <PathMap>$(MSBuildProjectDirectory)=TortalPortalLite</PathMap>
+    <!-- PathMap covers the project, ../libs-Tools and the NuGet root (2026-11-29: the PDB held /home/... paths of linked files) -->
+    <PathMap>$(MSBuildProjectDirectory)=TortalPortalLite,$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../libs-Tools'))=libs-Tools,$(NuGetPackageRoot)=nuget/</PathMap>
     <DebugType>portable</DebugType>
     <EnableSourceLink>false</EnableSourceLink>
   </PropertyGroup>

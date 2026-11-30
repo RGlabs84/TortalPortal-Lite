@@ -53,7 +53,12 @@ namespace TortalPortalLite.Subsystems.Foundations
         /// compiles unchanged), re-signed ZDOExtraData.GetData/ZDO.Update/ZDO.SetSector (none used here), changed WearNTear.UpdateSupport
         /// (not patched) and ZNet.RPC_PeerInfo's network constant 41 -> 42 (ServerSync's prefix only). 1.0.31 removed no public member
         /// and touched none of these types. Built against the 1.0.31 server assemblies with 0 errors.
-        private static readonly HashSet<string> VerifiedBuilds = new HashSet<string> { "1.0.7", "1.0.12", "1.0.15", "1.0.16", "1.0.17", "1.0.21", "1.0.30", "1.0.31" };
+        /// 1.0.32 (2026-11-30): ilspycmd decompile diff of the Linux 1.0.31 and 1.0.32 server assembly_valheim (md5 f81591ec -> 9dd7bf16,
+        /// the files Scoop of Vanilla ran) differs in one line, Version.CurrentVersion 31 -> 32; the other 7 server DLLs this mod
+        /// references are byte-identical. 1.0.32's data change (4 alt-biome values) does not reach WorldGenerator.GetBiome/
+        /// GetBiomeHeight/GetHeight, the only world-gen calls made here (none of them reads the alt-biome table). See libs-Tools
+        /// VALHEIM-1.0.32-CHANGES-AND-VETTING-FACTS.md.
+        private static readonly HashSet<string> VerifiedBuilds = new HashSet<string> { "1.0.7", "1.0.12", "1.0.15", "1.0.16", "1.0.17", "1.0.21", "1.0.30", "1.0.31", "1.0.32" };
 
         public static bool IsVerifiedBuild { get; private set; }
         public static bool PortalPrefabHashSane { get; private set; }

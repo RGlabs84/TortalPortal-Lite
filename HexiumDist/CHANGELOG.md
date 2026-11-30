@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.1
+
+### Changed
+- **Valheim 1.0.32 is a verified build.** The reassert and repair passes run on 1.0.30, 1.0.31 and now 1.0.32. On 1.1.0 they
+  refused on a 1.0.32 server, with one `[VersionMigration]` warning at boot, unless `AcceptUnverifiedBuild` was on; the census,
+  health check and export kept running. Iron Gate's 1.0.32 hotfix changes no game code except its version number (checked on the
+  Linux dedicated server's own files); the Peaceful and Dark Meadows fix is in the alt-biome data, which nothing in this mod reads.
+  So the portal, ZDO and terrain data the mod works on are unchanged from 1.0.31. Nothing else in TortalPortal Lite changed.
+
 ## 1.1.0
 
 The corpse run catches up with the full TortalPortal (1.5.x to 1.6.5), cut down to what a server can do for the plain game.
