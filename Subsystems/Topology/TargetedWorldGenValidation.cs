@@ -38,6 +38,13 @@ namespace TortalPortalLite.Subsystems.Topology
     ///     signal worth acting on.
     ///  4. Water surface, only when the anchor itself is in water (an ocean death): float the gate.
     ///  5. Last resort: the most open candidate on the ground regardless of slope.
+    ///
+    /// 1.1.2: a search is a <see cref="Search"/>, cut into short steps, so its caller can spread it over frames. Through 1.1.1 it ran
+    /// in one go on the server's main thread: 160 to 470 ms for the two ends of a gate on a small server, a hitch every player
+    /// felt. The spot it chooses is the one 1.1.1 chose. What made it cheaper as well, without changing any answer: a spot is only
+    /// measured when the scan reaches it, its ground is worked out once for all tiers and both rule sets, lava is asked last,
+    /// and each spot is held against the few obstacles that can be its nearest instead of all of them.
+    ///
     /// A death inside a dungeon (interior stacked at y &gt; 1000) is re-anchored to the dungeon's
     /// exterior entrance location, so the gate opens outside the crypt rather than inside a wall.
     /// </summary>
@@ -146,22 +153,12 @@ namespace TortalPortalLite.Subsystems.Topology
             public string NearestNormal;
             public string NearestSmall;
 
-            /// <summary>Room to spare beyond <paramref name="clearance"/> here (negative = short by that much) - O(1), the obstacle list was already walked once.</summary>
-            public float MarginAt(float clearance, out string nearest) =>
-                TargetedObstacleField.MarginFrom(NormalEdge, SmallEdge, NearestNormal, NearestSmall, clearance, out nearest);
+            /// <summary>Room to spare beyond <paramref name="clearance"/> here (negative = short by that much) - O(1), the obstacles were already measured once.</summary>
+            public float MarginAt(float clearance) => TargetedObstacleField.MarginFrom(NormalEdge, SmallEdge, clearance);
 
             /// <summary>The real room here, against no requirement at all.</summary>
             public float Room(out string nearest) =>
                 TargetedObstacleField.RoomFrom(NormalEdge, SmallEdge, NearestNormal, NearestSmall, out nearest);
-        }
-
-        private struct GroundFit
-        {
-            public Vector3 Position;
-            public Quaternion Rotation;
-            public float NormalY;
-            public float Deviation;
-            public int OpenSides;
         }
 
         /// <summary>Rotation facing FROM the offset position back TOWARD the centre it was offset from - the gate faces the grave / the bed.</summary>
@@ -182,122 +179,15 @@ namespace TortalPortalLite.Subsystems.Topology
         /// edge-to-edge from every solid thing as this patch of map allows but never less than
         /// <paramref name="minRoom"/>, on the real ground. Always returns a position; Quality says how good
         /// it is, and IsGood is true whenever the frame is genuinely clear of everything.
+        /// In one go: on a server with players on, step a <see cref="Search"/> instead.
         /// </summary>
         public static Placement FindPortalPlacement(Vector3 anchor, float minRadius, float maxRadius, float clearance, ZDOID ignoreZdo, IReadOnlyList<Vector3>? avoid = null, float minRoom = DefaultMinRoom)
         {
-            minRadius = Mathf.Max(0.5f, minRadius);
-            maxRadius = Mathf.Max(minRadius + RingStep, maxRadius);
-            clearance = Mathf.Max(0f, clearance);
-            minRoom = Mathf.Clamp(minRoom, 0f, clearance);
-
-            if (!TargetedGroundProbe.Ready)
+            var search = new Search(anchor, minRadius, maxRadius, clearance, ignoreZdo, avoid, minRoom);
+            while (search.Step())
             {
-                return FixedOffset(anchor, minRadius);
             }
-
-            var probe = new TargetedGroundProbe();
-
-            // Interior death: scan around the exterior entrance instead, on the real ground there.
-            bool reanchored = false;
-            Vector3 scanAnchor = anchor;
-            if (anchor.y > InteriorHeight)
-            {
-                reanchored = true;
-                if (TargetedObstacleField.TryFindLocationInZoneOf(anchor, out Vector3 exterior, out _))
-                {
-                    scanAnchor = exterior;
-                }
-                scanAnchor.y = probe.HeightAt(scanAnchor.x, scanAnchor.z);
-            }
-
-            float water = TargetedGroundProbe.WaterLevel;
-            float anchorAbove = reanchored ? 0f : anchor.y - probe.HeightAt(anchor.x, anchor.z);
-            List<float> tiers = Tiers(clearance, minRoom);
-
-            // Stages 1 + 2: the tiered scan, widening the radius only if not even the hard floor is met.
-            var candidates = new List<Candidate>();
-            string census = "";
-            float radius = maxRadius;
-            for (int attempt = 0; ; attempt++)
-            {
-                TargetedObstacleField field = TargetedObstacleField.Build(scanAnchor, radius, clearance, ignoreZdo, avoid);
-                census = $"{field.ZdoObstacles} objects + {field.LocationObstacles} locations in reach" + (field.UnreadablePrefabs > 0 ? $", {field.UnreadablePrefabs} with assumed footprints" : "");
-                candidates = EnumerateCandidates(scanAnchor, minRadius, field.EffectiveSearchRadius, field);
-
-                for (int t = 0; t < tiers.Count; t++)
-                {
-                    if (TryTier(probe, candidates, scanAnchor, water, tiers[t], out GroundFit fit, out Candidate won))
-                    {
-                        float room = won.Room(out string nearest);
-                        Quality quality = t == 0 ? Quality.Clear : Quality.Reduced;
-                        return new Placement(fit.Position, fit.Rotation, quality, room, tiers[t], won.R, fit.NormalY, nearest, reanchored, census, anchorAbove);
-                    }
-                }
-
-                if (attempt >= MaxRadiusEscalations)
-                {
-                    break;
-                }
-                float widened = Mathf.Min(radius * RadiusEscalationFactor, MaxEscalatedRadius);
-                if (widened <= radius + 0.001f)
-                {
-                    break;
-                }
-                // 1.1.0 (from TortalPortal): one widening, to at most 100 m. Each attempt rebuilds the obstacle field and
-                // re-walks every ring, so its cost grows with the square of the radius, on the main thread, twice per
-                // death; the second doubling bought a rarely-needed answer for several times the cost. And when the field
-                // already searched past the widened radius (a death inside a big location), a re-scan finds nothing new.
-                if (field.EffectiveSearchRadius >= widened - 0.001f)
-                {
-                    break;
-                }
-                radius = widened;
-            }
-
-            // 3: most open dry spot. Nothing in the widened radius clears even the hard floor.
-            var crowded = new List<Candidate>(candidates.Count);
-            for (int i = 0; i < candidates.Count; i++)
-            {
-                crowded.Add(candidates[i]);
-            }
-            // Most open first; a metre of room is worth roughly thirty metres of extra walk.
-            crowded.Sort((a, b) => (b.Room(out _) - (b.R * 0.03f)).CompareTo(a.Room(out _) - (a.R * 0.03f)));
-            for (int pass = 0; pass < 2; pass++)
-            {
-                bool strict = pass == 0;
-                int checks = 0;
-                for (int i = 0; i < crowded.Count && checks < MaxCompromiseChecks; i++, checks++)
-                {
-                    Candidate c = crowded[i];
-                    if (TryFitGround(probe, c.X, c.Z, water, scanAnchor, strict, out GroundFit fit))
-                    {
-                        float room = c.Room(out string nearest);
-                        return new Placement(fit.Position, fit.Rotation, Quality.Compromise, room, minRoom, c.R, fit.NormalY, nearest, reanchored, census, anchorAbove);
-                    }
-                }
-            }
-
-            // 4: anchor in open water and no dry ground in range - float on the surface.
-            float anchorGround = probe.HeightAt(scanAnchor.x, scanAnchor.z);
-            if (anchorGround < water && candidates.Count > 0)
-            {
-                Candidate best = MostOpen(candidates);
-                Vector3 pos = new Vector3(best.X, water + 0.1f, best.Z);
-                return new Placement(pos, FacingTowards(pos, scanAnchor), Quality.WaterSurface, best.Room(out string nearest), minRoom, best.R, 1f, nearest, reanchored, census, anchorAbove);
-            }
-
-            // 5: whatever is most open, on the ground, slope be damned.
-            if (candidates.Count > 0)
-            {
-                Candidate best = MostOpen(candidates);
-                float h = Mathf.Max(probe.HeightAt(best.X, best.Z), water + 0.1f);
-                Vector3 pos = new Vector3(best.X, h + GroundLift, best.Z);
-                return new Placement(pos, FacingTowards(pos, scanAnchor), Quality.LastResort, best.Room(out string nearest), minRoom, best.R, probe.NormalYAt(best.X, best.Z), nearest, reanchored, census, anchorAbove);
-            }
-
-            Vector3 edge = scanAnchor + (Vector3.forward * minRadius);
-            edge.y = Mathf.Max(probe.HeightAt(edge.x, edge.z), water + 0.1f) + GroundLift;
-            return new Placement(edge, FacingTowards(edge, scanAnchor), Quality.LastResort, 0f, minRoom, minRadius, 1f, "", reanchored, census, anchorAbove);
+            return search.Result;
         }
 
         /// <summary>The no-information fallback: a fixed step from the anchor at the anchor's own height. Only for when the world is not ready or the scan itself faulted.</summary>
@@ -331,60 +221,342 @@ namespace TortalPortalLite.Subsystems.Topology
         }
 
         /// <summary>
-        /// One tier of the clearance ladder, strict ground rules then relaxed: the closest ring holding a
-        /// candidate that honours <paramref name="required"/> wins its neighbourhood, and the best-scored
-        /// spot within ExtraRingsAfterHit of it settles it.
+        /// One search, in steps (see <see cref="FindPortalPlacement"/> for what it looks for). Call <see cref="Step"/> until it
+        /// returns false, as many times a frame as there is time for, then read <see cref="Result"/>. It holds no lock and writes
+        /// nothing to the world: a search that is no longer wanted is simply dropped.
         /// </summary>
-        private static bool TryTier(TargetedGroundProbe probe, List<Candidate> candidates, Vector3 scanAnchor, float water, float required, out GroundFit bestFit, out Candidate bestCandidate)
+        public sealed class Search
         {
-            bestFit = default;
-            bestCandidate = default;
-            for (int pass = 0; pass < 2; pass++)
+            /// <summary>New ground vertices worked out between two stops.</summary>
+            private const int VerticesPerStep = 8;
+            /// <summary>Spots gone through between two stops where only numbers already known are compared.</summary>
+            private const int SpotsPerStep = 256;
+
+            private readonly Vector3 _anchor;
+            private readonly float _minRadius;
+            private readonly float _maxRadius;
+            private readonly float _clearance;
+            private readonly float _minRoom;
+            private readonly ZDOID _ignoreZdo;
+            private readonly IReadOnlyList<Vector3>? _avoid;
+            private readonly IEnumerator<string> _steps;
+
+            private readonly TargetedGroundProbe _probe = new TargetedGroundProbe();
+            private readonly float _water = TargetedGroundProbe.WaterLevel;
+            private Vector3 _scanAnchor;
+            /// <summary>The spots reached so far, ring by ring outward, and what is known of the ground under each (null = not asked yet).</summary>
+            private Candidate[] _candidates = new Candidate[1024];
+            private Ground?[] _grounds = new Ground?[1024];
+            private int _count;
+            private IEnumerator<Candidate>? _rings;
+            private int _won;
+
+            public Search(Vector3 anchor, float minRadius, float maxRadius, float clearance, ZDOID ignoreZdo, IReadOnlyList<Vector3>? avoid = null, float minRoom = DefaultMinRoom)
             {
-                bool strict = pass == 0;
-                bool found = false;
-                float bestScore = float.MinValue;
-                float firstHitRing = -1f;
-                for (int i = 0; i < candidates.Count; i++)
+                _anchor = anchor;
+                _scanAnchor = anchor;
+                _minRadius = Mathf.Max(0.5f, minRadius);
+                _maxRadius = Mathf.Max(_minRadius + RingStep, maxRadius);
+                _clearance = Mathf.Max(0f, clearance);
+                _minRoom = Mathf.Clamp(minRoom, 0f, _clearance);
+                _ignoreZdo = ignoreZdo;
+                _avoid = avoid;
+                _steps = Run();
+            }
+
+            /// <summary>The answer. Only valid once Step has returned false.</summary>
+            public Placement Result { get; private set; }
+
+            /// <summary>What the last step worked on, for the log.</summary>
+            public string Phase => _steps.Current ?? "";
+
+            /// <summary>Does the next short piece of the work. False when the answer stands.</summary>
+            public bool Step() => _steps.MoveNext();
+
+            private IEnumerator<string> Run()
+            {
+                if (!TargetedGroundProbe.Ready)
                 {
-                    Candidate c = candidates[i];
-                    float margin = c.MarginAt(required, out _);
-                    if (margin < 0f)
+                    Result = FixedOffset(_anchor, _minRadius);
+                    yield break;
+                }
+
+                // Interior death: scan around the exterior entrance instead, on the real ground there.
+                bool reanchored = false;
+                if (_anchor.y > InteriorHeight)
+                {
+                    reanchored = true;
+                    if (TargetedObstacleField.TryFindLocationInZoneOf(_anchor, out Vector3 exterior, out _))
                     {
-                        continue;
+                        _scanAnchor = exterior;
                     }
-                    if (firstHitRing >= 0f && c.R > firstHitRing + (ExtraRingsAfterHit * RingStep) + 0.001f)
+                    yield return "entrance";
+                    _scanAnchor.y = _probe.HeightAt(_scanAnchor.x, _scanAnchor.z);
+                }
+
+                float anchorAbove = reanchored ? 0f : _anchor.y - _probe.HeightAt(_anchor.x, _anchor.z);
+                List<float> tiers = Tiers(_clearance, _minRoom);
+                yield return "anchor";
+
+                // Stages 1 + 2: the tiered scan, widening the radius only if not even the hard floor is met.
+                string census = "";
+                float radius = _maxRadius;
+                for (int attempt = 0; ; attempt++)
+                {
+                    var field = new TargetedObstacleField();
+                    foreach (string step in field.Gather(_scanAnchor, radius, _clearance, _ignoreZdo, _avoid))
+                    {
+                        yield return step;
+                    }
+                    census = $"{field.ZdoObstacles} objects + {field.LocationObstacles} locations in reach" + (field.UnreadablePrefabs > 0 ? $", {field.UnreadablePrefabs} with assumed footprints" : "");
+                    System.Array.Clear(_grounds, 0, _count);
+                    _count = 0;
+                    _rings = EnumerateCandidates(_scanAnchor, _minRadius, field.EffectiveSearchRadius, field).GetEnumerator();
+
+                    for (int t = 0; t < tiers.Count; t++)
+                    {
+                        _won = -1;
+                        foreach (string step in Tier(tiers[t]))
+                        {
+                            yield return step;
+                        }
+                        if (_won >= 0)
+                        {
+                            Candidate won = _candidates[_won];
+                            Ground ground = _grounds[_won]!;
+                            float room = won.Room(out string nearest);
+                            Quality quality = t == 0 ? Quality.Clear : Quality.Reduced;
+                            Result = new Placement(ground.Position, ground.Rotation, quality, room, tiers[t], won.R, ground.NormalY, nearest, reanchored, census, anchorAbove);
+                            yield break;
+                        }
+                    }
+
+                    if (attempt >= MaxRadiusEscalations)
                     {
                         break;
                     }
-                    if (!TryFitGround(probe, c.X, c.Z, water, scanAnchor, strict, out GroundFit fit))
+                    float widened = Mathf.Min(radius * RadiusEscalationFactor, MaxEscalatedRadius);
+                    if (widened <= radius + 0.001f)
                     {
-                        continue;
+                        break;
                     }
-                    if (firstHitRing < 0f)
+                    // 1.1.0 (from TortalPortal): one widening, to at most 100 m. Each attempt rebuilds the obstacle field and
+                    // re-walks every ring, so its cost grows with the square of the radius, twice per death; the second doubling
+                    // bought a rarely-needed answer for several times the cost. And when the field already searched past the
+                    // widened radius (a death inside a big location), a re-scan finds nothing new.
+                    if (field.EffectiveSearchRadius >= widened - 0.001f)
                     {
-                        firstHitRing = c.R;
+                        break;
                     }
-                    float score = (fit.NormalY * 20f) + (Mathf.Min(margin, 5f) * 0.6f) + (fit.OpenSides * 0.5f) - (c.R * 0.35f) - (fit.Deviation * 4f);
-                    if (!found || score > bestScore)
+                    radius = widened;
+                }
+
+                // Every tier failed, so every candidate has been reached. Their real room, once, for the stages below.
+                var rooms = new float[_count];
+                var crowded = new List<Ranked>(_count);
+                bool anyLeft = false;
+                for (int i = 0; i < rooms.Length; i++)
+                {
+                    rooms[i] = _candidates[i].Room(out _);
+                    crowded.Add(new Ranked { Index = i, Score = rooms[i] - (_candidates[i].R * 0.03f) });
+                    anyLeft |= !(_grounds[i]?.Never(false) ?? false);
+                    if (i % SpotsPerStep == SpotsPerStep - 1)
                     {
-                        found = true;
-                        bestScore = score;
-                        bestFit = fit;
-                        bestCandidate = c;
+                        yield return "rooms";
                     }
                 }
-                if (found)
+
+                // 3: most open dry spot. Nothing in the widened radius clears even the hard floor. Skipped when the tiers already
+                // found every candidate's ground unfit (a death far out at sea).
+                if (anyLeft)
                 {
-                    return true;
+                    // Most open first; a metre of room is worth roughly thirty metres of extra walk. The one step that cannot be
+                    // cut: spots of equal score must come out in the order this very sort has always left them in.
+                    yield return "rooms";
+                    crowded.Sort((a, b) => b.Score.CompareTo(a.Score));
+                    yield return "ranking";
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        bool strict = pass == 0;
+                        for (int i = 0; i < crowded.Count && i < MaxCompromiseChecks; i++)
+                        {
+                            Candidate c = _candidates[crowded[i].Index];
+                            Ground ground = GroundOf(crowded[i].Index);
+                            while (ground.Work(_probe, _water, _scanAnchor, strict))
+                            {
+                                if (_probe.Fresh >= VerticesPerStep)
+                                {
+                                    _probe.Fresh = 0;
+                                    yield return "ground";
+                                }
+                            }
+                            if (ground.Fits(strict))
+                            {
+                                float room = c.Room(out string nearest);
+                                Result = new Placement(ground.Position, ground.Rotation, Quality.Compromise, room, _minRoom, c.R, ground.NormalY, nearest, reanchored, census, anchorAbove);
+                                yield break;
+                            }
+                        }
+                        yield return "ground";
+                    }
+                }
+
+                // 4: anchor in open water and no dry ground in range - float on the surface.
+                float anchorGround = _probe.HeightAt(_scanAnchor.x, _scanAnchor.z);
+                if (anchorGround < _water && _count > 0)
+                {
+                    Candidate best = _candidates[MostOpen(rooms)];
+                    Vector3 pos = new Vector3(best.X, _water + 0.1f, best.Z);
+                    Result = new Placement(pos, FacingTowards(pos, _scanAnchor), Quality.WaterSurface, best.Room(out string nearest), _minRoom, best.R, 1f, nearest, reanchored, census, anchorAbove);
+                    yield break;
+                }
+
+                // 5: whatever is most open, on the ground, slope be damned.
+                if (_count > 0)
+                {
+                    Candidate best = _candidates[MostOpen(rooms)];
+                    float h = Mathf.Max(_probe.HeightAt(best.X, best.Z), _water + 0.1f);
+                    Vector3 pos = new Vector3(best.X, h + GroundLift, best.Z);
+                    Result = new Placement(pos, FacingTowards(pos, _scanAnchor), Quality.LastResort, best.Room(out string nearest), _minRoom, best.R, _probe.NormalYAt(best.X, best.Z), nearest, reanchored, census, anchorAbove);
+                    yield break;
+                }
+
+                Vector3 edge = _scanAnchor + (Vector3.forward * _minRadius);
+                edge.y = Mathf.Max(_probe.HeightAt(edge.x, edge.z), _water + 0.1f) + GroundLift;
+                Result = new Placement(edge, FacingTowards(edge, _scanAnchor), Quality.LastResort, 0f, _minRoom, _minRadius, 1f, "", reanchored, census, anchorAbove);
+            }
+
+            /// <summary>
+            /// One tier of the clearance ladder, strict ground rules then relaxed: the closest ring holding a
+            /// candidate that honours <paramref name="required"/> wins its neighbourhood, and the best-scored
+            /// spot within ExtraRingsAfterHit of it settles it. The winner's index is left in _won.
+            /// </summary>
+            private IEnumerable<string> Tier(float required)
+            {
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    bool strict = pass == 0;
+                    float bestScore = float.MinValue;
+                    float lastRing = float.MaxValue;
+                    for (int i = 0; ; i++)
+                    {
+                        // On to the next spot that may do; past the last one known, to the next on the rings.
+                        while (true)
+                        {
+                            if (i >= _count)
+                            {
+                                if (!NextCandidate())
+                                {
+                                    break;
+                                }
+                                yield return "spots";
+                            }
+                            int end = Mathf.Min(_count, i + SpotsPerStep);
+                            i = NextWorthALook(i, end, required, strict, lastRing);
+                            if (i < end)
+                            {
+                                break;
+                            }
+                            if (end < _count)
+                            {
+                                yield return "spots";
+                            }
+                        }
+                        if (i >= _count || _candidates[i].R > lastRing)
+                        {
+                            break;
+                        }
+                        Candidate c = _candidates[i];
+                        Ground ground = GroundOf(i);
+                        while (ground.Work(_probe, _water, _scanAnchor, strict))
+                        {
+                            if (_probe.Fresh >= VerticesPerStep)
+                            {
+                                _probe.Fresh = 0;
+                                yield return "ground";
+                            }
+                        }
+                        if (!ground.Fits(strict))
+                        {
+                            continue;
+                        }
+                        if (_won < 0)
+                        {
+                            lastRing = c.R + (ExtraRingsAfterHit * RingStep) + 0.001f;
+                        }
+                        float margin = c.MarginAt(required);
+                        float score = (ground.NormalY * 20f) + (Mathf.Min(margin, 5f) * 0.6f) + (ground.OpenSides(strict) * 0.5f) - (c.R * 0.35f) - (ground.Deviation * 4f);
+                        if (_won < 0 || score > bestScore)
+                        {
+                            _won = i;
+                            bestScore = score;
+                        }
+                    }
+                    if (_won >= 0)
+                    {
+                        yield break;
+                    }
                 }
             }
-            return false;
+
+            /// <summary>
+            /// The next known spot with enough room whose ground is not known to be unfit, or the first one past
+            /// <paramref name="lastRing"/>, where nothing can win any more. <paramref name="end"/> when there is neither.
+            /// </summary>
+            private int NextWorthALook(int from, int end, float required, bool strict, float lastRing)
+            {
+                for (int i = from; i < end; i++)
+                {
+                    if (_candidates[i].R > lastRing || (_candidates[i].MarginAt(required) >= 0f && !(_grounds[i]?.Never(strict) ?? false)))
+                    {
+                        return i;
+                    }
+                }
+                return end;
+            }
+
+            /// <summary>Measures the next spot on the rings and adds it to the list. False when the rings are walked.</summary>
+            private bool NextCandidate()
+            {
+                if (_rings == null || !_rings.MoveNext())
+                {
+                    _rings = null;
+                    return false;
+                }
+                if (_count == _candidates.Length)
+                {
+                    System.Array.Resize(ref _candidates, _count * 2);
+                    System.Array.Resize(ref _grounds, _count * 2);
+                }
+                _candidates[_count++] = _rings.Current;
+                return true;
+            }
+
+            private Ground GroundOf(int i) => _grounds[i] ??= new Ground(_candidates[i].X, _candidates[i].Z);
+
+            private int MostOpen(float[] rooms)
+            {
+                int best = 0;
+                for (int i = 1; i < rooms.Length; i++)
+                {
+                    // Ties (typically "nothing in range" everywhere) resolve toward the anchor.
+                    if (rooms[i] > rooms[best] + 0.01f || (Mathf.Abs(rooms[i] - rooms[best]) <= 0.01f && _candidates[i].R < _candidates[best].R))
+                    {
+                        best = i;
+                    }
+                }
+                return best;
+            }
+
+            private struct Ranked
+            {
+                public int Index;
+                public float Score;
+            }
         }
 
-        private static List<Candidate> EnumerateCandidates(Vector3 anchor, float minRadius, float maxRadius, TargetedObstacleField field)
+        private static IEnumerable<Candidate> EnumerateCandidates(Vector3 anchor, float minRadius, float maxRadius, TargetedObstacleField field)
         {
-            var list = new List<Candidate>(1024);
             int ring = 0;
             for (float r = minRadius; r <= maxRadius + 0.001f; r += RingStep, ring++)
             {
@@ -400,7 +572,7 @@ namespace TortalPortalLite.Subsystems.Topology
                         continue;
                     }
                     field.Probe(x, z, out float normalEdge, out float smallEdge, out string normalName, out string smallName);
-                    list.Add(new Candidate
+                    yield return new Candidate
                     {
                         X = x,
                         Z = z,
@@ -409,27 +581,9 @@ namespace TortalPortalLite.Subsystems.Topology
                         SmallEdge = smallEdge,
                         NearestNormal = normalName,
                         NearestSmall = smallName,
-                    });
+                    };
                 }
             }
-            return list;
-        }
-
-        private static Candidate MostOpen(List<Candidate> candidates)
-        {
-            Candidate best = candidates[0];
-            float bestRoom = best.Room(out _);
-            for (int i = 1; i < candidates.Count; i++)
-            {
-                float room = candidates[i].Room(out _);
-                // Ties (typically "nothing in range" everywhere) resolve toward the anchor.
-                if (room > bestRoom + 0.01f || (Mathf.Abs(room - bestRoom) <= 0.01f && candidates[i].R < best.R))
-                {
-                    best = candidates[i];
-                    bestRoom = room;
-                }
-            }
-            return best;
         }
 
         /// <summary>
@@ -437,78 +591,102 @@ namespace TortalPortalLite.Subsystems.Topology
         /// base corners of the frame (oriented to face the anchor) and a 2 m ring of surroundings so
         /// the frame neither floats off a downhill edge, sinks into an uphill one, nor wedges against
         /// a terrain cliff or hole.
+        ///
+        /// Worked out one point at a time and kept (1.1.2), because the same spot is asked again by every further tier, and by
+        /// the relaxed rules after the strict ones. A spot the strict rules refuse early is carried on from there if the relaxed
+        /// ones ask. Lava comes last: it needs the biome at the spot, the dearest question of all, and only a spot that
+        /// passes everything else has to be asked.
         /// </summary>
-        private static bool TryFitGround(TargetedGroundProbe probe, float x, float z, float water, Vector3 faceTarget, bool strict, out GroundFit fit)
+        private sealed class Ground
         {
-            fit = default;
-            float minNormalY = strict ? 0.87f : 0.72f;       // 30 / 44 degrees
-            float maxDeviation = strict ? 0.45f : 0.9f;      // frame corner vs pivot height
-            float surroundStep = strict ? 1.0f : 1.8f;       // surroundings vs pivot height
-            int minOpenSides = strict ? 6 : 4;               // of 8, at 2 m
+            private const int Pivot = 0;
+            private const int Slope = 1;
+            private const int Corners = 2;
+            private const int Sides = 6;
+            private const int Lava = 14;
+            private const int Done = 15;
 
-            float h = probe.HeightAt(x, z);
-            if (h < water + DryMargin)
+            private readonly float _x;
+            private readonly float _z;
+            private int _next;
+            private bool _never;
+            private float _h;
+            private int _openStrict;
+            private int _openRelaxed;
+
+            public Ground(float x, float z)
             {
-                return false;
-            }
-            Vector3 pos = new Vector3(x, h, z);
-            if (TargetedGroundProbe.IsLava(pos))
-            {
-                return false;
-            }
-            float normalY = probe.NormalYAt(x, z);
-            if (normalY < minNormalY)
-            {
-                return false;
+                _x = x;
+                _z = z;
             }
 
-            Quaternion rot = FacingTowards(pos, faceTarget);
-            Vector3 right = rot * Vector3.right;
-            Vector3 fwd = rot * Vector3.forward;
-            float deviation = 0f;
-            for (int sx = -1; sx <= 1; sx += 2)
+            public Vector3 Position => new Vector3(_x, _h + GroundLift, _z);
+            public Quaternion Rotation { get; private set; }
+            public float NormalY { get; private set; }
+            /// <summary>Largest height difference between a frame corner and the pivot.</summary>
+            public float Deviation { get; private set; }
+            /// <summary>Of 8 points at 2 m, how many the ground runs on to without a step.</summary>
+            public int OpenSides(bool strict) => strict ? _openStrict : _openRelaxed;
+
+            /// <summary>Known to be unfit under these rules, whatever is still to be worked out.</summary>
+            public bool Never(bool strict) => _never
+                || (_next > Slope && NormalY < (strict ? 0.87f : 0.72f))         // 30 / 44 degrees
+                || Deviation > (strict ? 0.45f : 0.9f)                           // frame corner vs pivot height; it only ever grows
+                || (_next >= Lava && OpenSides(strict) < (strict ? 6 : 4));      // of 8, at 2 m
+
+            public bool Fits(bool strict) => _next >= Done && !Never(strict);
+
+            /// <summary>Works out the next point. False when there is nothing left to work out under these rules.</summary>
+            public bool Work(TargetedGroundProbe probe, float water, Vector3 faceTarget, bool strict)
             {
-                for (int sz = -1; sz <= 1; sz += 2)
+                if (_next >= Done || Never(strict))
                 {
-                    float cx = x + (right.x * FrameHalfWidth * sx) + (fwd.x * FrameHalfDepth * sz);
-                    float cz = z + (right.z * FrameHalfWidth * sx) + (fwd.z * FrameHalfDepth * sz);
-                    float hc = probe.HeightAt(cx, cz);
-                    if (hc < water + (DryMargin * 0.5f))
+                    return false;
+                }
+                if (_next == Pivot)
+                {
+                    _h = probe.HeightAt(_x, _z);
+                    _never = _h < water + DryMargin;
+                }
+                else if (_next == Slope)
+                {
+                    NormalY = probe.NormalYAt(_x, _z);
+                }
+                else if (_next < Sides)
+                {
+                    int corner = _next - Corners;
+                    int sx = corner < 2 ? -1 : 1;
+                    int sz = (corner & 1) == 0 ? -1 : 1;
+                    if (corner == 0)
                     {
-                        return false;
+                        Rotation = FacingTowards(new Vector3(_x, _h, _z), faceTarget);
                     }
-                    deviation = Mathf.Max(deviation, Mathf.Abs(hc - h));
+                    Vector3 right = Rotation * Vector3.right;
+                    Vector3 fwd = Rotation * Vector3.forward;
+                    float cx = _x + (right.x * FrameHalfWidth * sx) + (fwd.x * FrameHalfDepth * sz);
+                    float cz = _z + (right.z * FrameHalfWidth * sx) + (fwd.z * FrameHalfDepth * sz);
+                    float hc = probe.HeightAt(cx, cz);
+                    _never = hc < water + (DryMargin * 0.5f);
+                    Deviation = Mathf.Max(Deviation, Mathf.Abs(hc - _h));
                 }
-            }
-            if (deviation > maxDeviation)
-            {
-                return false;
-            }
-
-            int openSides = 0;
-            for (int i = 0; i < 8; i++)
-            {
-                float a = i * (Mathf.PI / 4f);
-                float hs = probe.HeightAt(x + (Mathf.Cos(a) * 2f), z + (Mathf.Sin(a) * 2f));
-                if (Mathf.Abs(hs - h) <= surroundStep && hs >= water)
+                else if (_next < Lava)
                 {
-                    openSides++;
+                    float a = (_next - Sides) * (Mathf.PI / 4f);
+                    float hs = probe.HeightAt(_x + (Mathf.Cos(a) * 2f), _z + (Mathf.Sin(a) * 2f));
+                    if (hs >= water)
+                    {
+                        float step = Mathf.Abs(hs - _h);
+                        _openStrict += step <= 1.0f ? 1 : 0;
+                        _openRelaxed += step <= 1.8f ? 1 : 0;
+                    }
                 }
+                else
+                {
+                    _never = TargetedGroundProbe.IsLava(new Vector3(_x, _h, _z));
+                }
+                _next++;
+                return true;
             }
-            if (openSides < minOpenSides)
-            {
-                return false;
-            }
-
-            fit = new GroundFit
-            {
-                Position = new Vector3(x, h + GroundLift, z),
-                Rotation = rot,
-                NormalY = normalY,
-                Deviation = deviation,
-                OpenSides = openSides,
-            };
-            return true;
         }
     }
 }

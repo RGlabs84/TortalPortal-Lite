@@ -31,6 +31,7 @@ Die, and a gate to your grave opens where you wake up, with a shield waiting at 
 |---|---|
 | **land at your grave** through your corpse gate | the server puts the Staff of Protection's shield on you for {{key ArrivalWardMinutes}} minute(s), soaking {{key ArrivalWardAbsorb}} damage: blows, arrows, falls and drowning |
 | **woke at a different bed than last time** | the gate now opens where you really woke, not at whichever of your beds the server saw last |
+| **play on a small server** | since 1.1.2 a death no longer freezes the game for everyone: the server looks for the gate's two spots a little at a time instead of all in one go |
 | **run a server that switches the corpse run off** | every standing gate comes down at once; none are left behind as dead frames |
 | **run Valheim 1.0.30, 1.0.31 or 1.0.32** | the health check and repairs run: all three are on the verified list (1.0.32 since 1.1.1) |
 
@@ -66,6 +67,8 @@ Die, and a gate to your grave opens where you wake up, with a shield waiting at 
 <summary>📖 <b>Read the saga</b> — how both ends find room, and why nothing breaks them</summary>
 
 **Placed with real clearance.** The server scans outward in 1 m rings for a spot with {{key ClearanceMeters}} of room, measured edge to edge from every tree, boulder, building piece, portal and generated location, using each object's real size rather than its centre. That figure is a preference: in a forest it steps down and takes the closest spot with the most room that patch of map can give, never below {{key MinRoomMeters}}, and it widens the search once before it settles for less.
+
+**A little at a time.** The search takes only a small slice of each server frame ({{key SearchMsPerFrame}}) and carries on in the next, so nobody feels a death. The gate opens when both spots are known, usually before you have woken up.
 
 **On the real ground.** The height comes from the game's own terrain recipe, terraforming included, re-run on the server, so a gate beside a bed on a levelled base stands on the floor. The frame's corners and surroundings are checked so it neither floats off a slope nor wedges against a cliff.
 
@@ -195,7 +198,7 @@ Both sit beside the server's config and are read live.
 | Section | Settings |
 |---|---|
 | 1 - General | {{key Enabled}} · {{key AcceptUnverifiedBuild}} · {{key VerboseLogging}} · {{key HeartbeatEnabled}} · {{key HeartbeatIntervalMinutes}} |
-| 41 - Corpse Run | {{key Enabled}} · {{key ArrivalWardMinutes}} · {{key ArrivalWardAbsorb}} · {{key ClearanceMeters}} · {{key MinRoomMeters}} · {{key SearchRadiusMeters}} · {{key OffsetMeters}} · {{key GateTtlMinutes}} · {{key MaxGraveAgeMinutes}} |
+| 41 - Corpse Run | {{key Enabled}} · {{key ArrivalWardMinutes}} · {{key ArrivalWardAbsorb}} · {{key ClearanceMeters}} · {{key MinRoomMeters}} · {{key SearchRadiusMeters}} · {{key SearchMsPerFrame}} · {{key OffsetMeters}} · {{key GateTtlMinutes}} · {{key MaxGraveAgeMinutes}} |
 | 28 - Bed | {{key OffsetMeters}}: how close to the bed the gate may stand |
 | 20 - Gate build | {{key MaintenanceIntervalSeconds}} · {{key LockPhantomPieceRemoval}} · {{key PhantomHealthOverride}} · {{key PhantomExitDistance}} |
 | 4 / 5 - Health and repair | {{key IntervalSeconds}} · {{key AutoRepair}} · {{key DryRunDefault}} · {{key MaxActionsPerRun}} |

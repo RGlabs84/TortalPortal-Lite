@@ -3,7 +3,7 @@
 # 🌀 TortalPortal Lite
 
 ![ᛉ TORTALPORTAL LITE · THE SERVER GUARDS EVERY GATE](https://img.shields.io/badge/TORTALPORTAL_LITE-THE_SERVER_GUARDS_EVERY_GATE-16a34a?style=for-the-badge&labelColor=1b1b1b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0xIC0xIDEyIDE2Ij48cGF0aCBkPSJNNSAxM1YxTTUgNkwxIDJNNSA2TDkgMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2VjYzliIiBzdHJva2Utd2lkdGg9IjIuNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8%2BPC9zdmc%2B)
-![VERSION · 1.1.1](https://img.shields.io/badge/VERSION-1.1.1-8b1e1e?style=for-the-badge&labelColor=1b1b1b)
+![VERSION · 1.1.2](https://img.shields.io/badge/VERSION-1.1.2-8b1e1e?style=for-the-badge&labelColor=1b1b1b)
 ![SERVER ONLY · NOTHING FOR PLAYERS TO INSTALL](https://img.shields.io/badge/SERVER_ONLY-NOTHING_FOR_PLAYERS_TO_INSTALL-1f4e79?style=for-the-badge&labelColor=1b1b1b)
 
 | 💀 **Corpse run** | 🛡️ **Grave ward** | 🎮 **Crossplay** | 🧰 **0 installs** |
@@ -28,6 +28,7 @@ Die, and a gate to your grave opens where you wake up, with a shield waiting at 
 |---|---|
 | **land at your grave** through your corpse gate | the server puts the Staff of Protection's shield on you for `ArrivalWardMinutes` minute(s), soaking `ArrivalWardAbsorb` damage: blows, arrows, falls and drowning |
 | **woke at a different bed than last time** | the gate now opens where you really woke, not at whichever of your beds the server saw last |
+| **play on a small server** | since 1.1.2 a death no longer freezes the game for everyone: the server looks for the gate's two spots a little at a time instead of all in one go |
 | **run a server that switches the corpse run off** | every standing gate comes down at once; none are left behind as dead frames |
 | **run Valheim 1.0.30, 1.0.31 or 1.0.32** | the health check and repairs run: all three are on the verified list (1.0.32 since 1.1.1) |
 
@@ -63,6 +64,8 @@ Die, and a gate to your grave opens where you wake up, with a shield waiting at 
 <summary>📖 <b>Read the saga</b> — how both ends find room, and why nothing breaks them</summary>
 
 **Placed with real clearance.** The server scans outward in 1 m rings for a spot with `ClearanceMeters` of room, measured edge to edge from every tree, boulder, building piece, portal and generated location, using each object's real size rather than its centre. That figure is a preference: in a forest it steps down and takes the closest spot with the most room that patch of map can give, never below `MinRoomMeters`, and it widens the search once before it settles for less.
+
+**A little at a time.** The search takes only a small slice of each server frame (`SearchMsPerFrame`) and carries on in the next, so nobody feels a death. The gate opens when both spots are known, usually before you have woken up.
 
 **On the real ground.** The height comes from the game's own terrain recipe, terraforming included, re-run on the server, so a gate beside a bed on a levelled base stands on the floor. The frame's corners and surroundings are checked so it neither floats off a slope nor wedges against a cliff.
 
@@ -128,6 +131,7 @@ Die, and a gate to your grave opens where you wake up, with a shield waiting at 
 | room a gate prefers, m | `ClearanceMeters` (41) | **10** | 1 to 30 |
 | room it will accept, m | `MinRoomMeters` (41) | **2** | 0.5 to 10 |
 | search radius, m | `SearchRadiusMeters` (41) | **40** | 5 to 150 |
+| time the search may take, ms per frame | `SearchMsPerFrame` (41) | **2** | 0.5 to 50 |
 | nearest to the grave, m | `OffsetMeters` (41) | **2** | 1 to 20 |
 | nearest to the bed, m | `OffsetMeters` (28) | **3** | 1 to 20 |
 | gate lifetime, minutes (0 = while the grave stands) | `GateTtlMinutes` (41) | **0** | 0 to 240 |
@@ -203,7 +207,7 @@ Both sit beside the server's config and are read live.
 | Section | Settings |
 |---|---|
 | 1 - General | `Enabled` · `AcceptUnverifiedBuild` · `VerboseLogging` · `HeartbeatEnabled` · `HeartbeatIntervalMinutes` |
-| 41 - Corpse Run | `Enabled` · `ArrivalWardMinutes` · `ArrivalWardAbsorb` · `ClearanceMeters` · `MinRoomMeters` · `SearchRadiusMeters` · `OffsetMeters` · `GateTtlMinutes` · `MaxGraveAgeMinutes` |
+| 41 - Corpse Run | `Enabled` · `ArrivalWardMinutes` · `ArrivalWardAbsorb` · `ClearanceMeters` · `MinRoomMeters` · `SearchRadiusMeters` · `SearchMsPerFrame` · `OffsetMeters` · `GateTtlMinutes` · `MaxGraveAgeMinutes` |
 | 28 - Bed | `OffsetMeters`: how close to the bed the gate may stand |
 | 20 - Gate build | `MaintenanceIntervalSeconds` · `LockPhantomPieceRemoval` · `PhantomHealthOverride` · `PhantomExitDistance` |
 | 4 / 5 - Health and repair | `IntervalSeconds` · `AutoRepair` · `DryRunDefault` · `MaxActionsPerRun` |

@@ -53,6 +53,13 @@ namespace TortalPortalLite.Subsystems.Topology
     /// heightmap ground (terraforming included), edge-to-edge clearance from every solid thing's
     /// collider footprint graded down from CorpseRunClearanceMeters but never below MinRoomMeters,
     /// searched outward to CorpseRunSearchRadiusMeters and wider if that is not enough.
+    ///
+    /// Since 1.1.2 that search is spread over frames (<see cref="Raise"/>): SearchMsPerFrame of every frame until both spots are
+    /// known, one gate at a time, and only then are the two ends minted, both in one frame. Nothing is written to the world
+    /// while it looks, so whatever comes between simply drops the search: the grave is emptied (no gate), the player dies
+    /// again (it starts over for the new grave), the feature is switched off, the server stops. A player who logs off or walks
+    /// away changes nothing: the gate opens where they woke. An older gate of the same player stands until the new pair does,
+    /// so the search sees the same surroundings as when all of it ran in the frame that took the old gate down.
     /// </summary>
     public static class TargetedCorpseRunEngine
     {
@@ -87,6 +94,35 @@ namespace TortalPortalLite.Subsystems.Topology
             public int Attempts;
             public float QueuedAt;
             public float WaitedForWake;
+        }
+
+        /// <summary>
+        /// A gate whose two spots are being looked for (1.1.2). The anchors and settings are read once, when it starts. The entry
+        /// in _pendingGates stays until the gate stands, and it is what says this search is still wanted.
+        /// </summary>
+        private sealed class Raise
+        {
+            public long PlayerId;
+            public ZDOID Tombstone;
+            public Vector3 OriginAnchor;
+            public bool OriginIsBed;
+            public float OriginMinOffset;
+            public Vector3 GravePos;
+            public float GraveMinOffset;
+            public float SearchRadius;
+            public float Clearance;
+            public float MinRoom;
+            public TargetedWorldGenValidation.Search OriginSearch;
+            /// <summary>Starts once the origin's spot is known: the two ends must not land in the same clearing.</summary>
+            public TargetedWorldGenValidation.Search? GraveSearch;
+            public float LastWorkedAt;
+            public bool Faulted;
+            // What it cost, for the log.
+            public int Frames;
+            public double TotalMs;
+            public double LongestFrameMs;
+            public double LongestStepMs;
+            public string LongestStep = "";
         }
 
         private struct DeathWatch
@@ -125,6 +161,8 @@ namespace TortalPortalLite.Subsystems.Topology
         private const float WardJumpMeters = 30f;
         private const float WardArrivalRadius = 10f;
         private const float WardRepeatSeconds = 15f;
+        /// <summary>A search that was not worked on for this long (the whole mod was switched off meanwhile) looked at a world that has moved on: it starts over.</summary>
+        private const float StaleSearchSeconds = 5f;
         /// <summary>While the feature is off, how often leftovers are still reaped.</summary>
         private const float OffReapSeconds = 30f;
         /// <summary>Vanilla's Staff of Protection shield (SE_Shield): absorb = 200 + 5 x skillLevel (+300 per world level),
@@ -145,6 +183,9 @@ namespace TortalPortalLite.Subsystems.Topology
 
         private static readonly Dictionary<long, Gate> _activeGates = new Dictionary<long, Gate>();
         private static readonly Dictionary<long, PendingGate> _pendingGates = new Dictionary<long, PendingGate>();
+        /// <summary>The one gate being placed right now. One at a time, so SearchMsPerFrame holds however many graves are waiting.</summary>
+        private static Raise? _raise;
+        private static readonly System.Diagnostics.Stopwatch _frameClock = new System.Diagnostics.Stopwatch();
         private static readonly Dictionary<long, ZDOID> _handledTombstone = new Dictionary<long, ZDOID>();
         private static readonly Dictionary<long, DeathWatch> _deathWatches = new Dictionary<long, DeathWatch>();
         private static readonly Dictionary<long, TrackedPlayer> _trackedPlayers = new Dictionary<long, TrackedPlayer>();
@@ -173,10 +214,17 @@ namespace TortalPortalLite.Subsystems.Topology
             ConnectPortalsHook.RegisterPostfix(-1000, OnVanillaReconcilePass);
         }
 
+        /// <summary>The server is stopping: a search in the middle is dropped. Nothing of it is in the world, and after the restart the grave gets its gate.</summary>
+        public static void Shutdown()
+        {
+            _raise = null;
+        }
+
         public static void OnUpdate(float dt)
         {
             if (ZDOMan.instance == null)
             {
+                _raise = null;
                 return;
             }
             if (TargetedConfig.CorpseRunEnabled?.Value == false)
@@ -387,80 +435,135 @@ namespace TortalPortalLite.Subsystems.Topology
         {
             if (_pendingGates.Count == 0)
             {
+                _raise = null;
                 return;
             }
-            List<long> due = null;
             var keys = new List<long>(_pendingGates.Keys);
             foreach (long playerId in keys)
             {
                 PendingGate pending = _pendingGates[playerId];
                 pending.Remaining -= dt;
                 _pendingGates[playerId] = pending;
-                if (pending.Remaining <= 0f)
-                {
-                    (due ??= new List<long>()).Add(playerId);
-                }
             }
-            if (due == null)
+            _frameClock.Restart();
+            if (_raise != null && !StillWanted(_raise))
+            {
+                _raise = null;
+            }
+            if (_raise == null)
+            {
+                StartNextRaise(keys);
+            }
+            if (_raise == null || !WorkOn(_raise))
             {
                 return;
             }
-            foreach (long playerId in due)
+            Raise ready = _raise;
+            _raise = null;
+            if (FinishRaise(ready))
             {
-                PendingGate pending = _pendingGates[playerId];
-                if (ShouldWaitForWake(playerId, pending))
+                _pendingGates.Remove(ready.PlayerId);
+                _handledTombstone[ready.PlayerId] = ready.Tombstone;
+            }
+            else
+            {
+                RetryLater(ready.PlayerId);
+            }
+        }
+
+        /// <summary>Is this search still for the grave it started for? If the grave is gone there is nothing left to gate to, and that is not a failure.</summary>
+        private static bool StillWanted(Raise raise)
+        {
+            bool sameGrave = _pendingGates.TryGetValue(raise.PlayerId, out PendingGate pending) && pending.Tombstone == raise.Tombstone;
+            ZDO tomb = ZDOMan.instance.GetZDO(raise.Tombstone);
+            if (tomb == null || !tomb.IsValid())
+            {
+                if (sameGrave)
                 {
-                    pending.WaitedForWake += 1f - pending.Remaining;   // Remaining is <= 0 here: the time actually waited
-                    pending.Remaining = 1f;
-                    _pendingGates[playerId] = pending;
-                    continue;
+                    _pendingGates.Remove(raise.PlayerId);
+                    _handledTombstone[raise.PlayerId] = raise.Tombstone;
                 }
-                if (TryRaiseGate(playerId, pending.Tombstone, pending.QueuedAt, out bool retry))
+                PortalDebug.LogAlways($"[CorpseRun] player {raise.PlayerId}'s grave was emptied while their gate was being placed - no gate needed.");
+                return false;
+            }
+            if (!sameGrave)
+            {
+                PortalDebug.LogAlways($"[CorpseRun] player {raise.PlayerId} has a newer grave than the one their gate was being placed for - starting over for the new one.");
+                return false;
+            }
+            return Time.time - raise.LastWorkedAt < StaleSearchSeconds;
+        }
+
+        /// <summary>
+        /// Picks the next settled grave: players who are here, or were a moment ago (the death screen has no character), go first,
+        /// so that a death never waits behind the old graves a server finds after a restart. Otherwise in the order they stand.
+        /// </summary>
+        private static void StartNextRaise(List<long> keys)
+        {
+            for (int pass = 0; pass < 2; pass++)
+            {
+                foreach (long playerId in keys)
                 {
-                    _pendingGates.Remove(playerId);
-                    _handledTombstone[playerId] = pending.Tombstone;
-                    continue;
-                }
-                if (!retry)
-                {
+                    if (!_pendingGates.TryGetValue(playerId, out PendingGate pending) || pending.Remaining > 0f
+                        || (_deathWatches.ContainsKey(playerId) || FindConnected(playerId).HasValue) != (pass == 0))
+                    {
+                        continue;
+                    }
+                    if (ShouldWaitForWake(playerId, pending))
+                    {
+                        pending.WaitedForWake += 1f - pending.Remaining;   // Remaining is <= 0 here: the time actually waited
+                        pending.Remaining = 1f;
+                        _pendingGates[playerId] = pending;
+                        continue;
+                    }
+                    _raise = StartRaise(playerId, pending.Tombstone, pending.QueuedAt, out bool retry);
+                    if (_raise != null)
+                    {
+                        return;
+                    }
+                    if (retry)
+                    {
+                        RetryLater(playerId);
+                        continue;
+                    }
                     // The grave itself is gone - nothing left to gate to, and not a failure.
                     _pendingGates.Remove(playerId);
                     _handledTombstone[playerId] = pending.Tombstone;
-                    continue;
-                }
-                pending.Attempts++;
-                if (pending.Attempts >= MaxAttempts)
-                {
-                    // Not "handled": the grave is tried again after a pause, so a transient fault never costs the gate for good.
-                    _pendingGates.Remove(playerId);
-                    _retryAfter[playerId] = new KeyValuePair<ZDOID, float>(pending.Tombstone, Time.time + GiveUpRetrySeconds);
-                    PortalDebug.LogError($"[CorpseRun] could not raise a gate for player {playerId} after {pending.Attempts} attempts - their grave at {DescribePosition(pending.Tombstone)} has no gate yet; trying again in {GiveUpRetrySeconds:0} s. The portal prefab registry or an unknown respawn point is the usual cause.");
-                    continue;
-                }
-                pending.Remaining = RetrySeconds * pending.Attempts;   // 2, 4, 6, 8 s
-                _pendingGates[playerId] = pending;
-                if (pending.Attempts % 5 == 0)
-                {
-                    PortalDebug.LogWarning($"[CorpseRun] still retrying the gate for player {playerId} (attempt {pending.Attempts} of {MaxAttempts}).");
                 }
             }
+        }
+
+        private static void RetryLater(long playerId)
+        {
+            PendingGate pending = _pendingGates[playerId];
+            pending.Attempts++;
+            if (pending.Attempts >= MaxAttempts)
+            {
+                // Not "handled": the grave is tried again after a pause, so a transient fault never costs the gate for good.
+                _pendingGates.Remove(playerId);
+                _retryAfter[playerId] = new KeyValuePair<ZDOID, float>(pending.Tombstone, Time.time + GiveUpRetrySeconds);
+                PortalDebug.LogError($"[CorpseRun] could not raise a gate for player {playerId} after {pending.Attempts} attempts - their grave at {DescribePosition(pending.Tombstone)} has no gate yet; trying again in {GiveUpRetrySeconds:0} s. The portal prefab registry or an unknown respawn point is the usual cause.");
+                return;
+            }
+            pending.Remaining = RetrySeconds * pending.Attempts;   // 2, 4, 6, 8 s
+            _pendingGates[playerId] = pending;
         }
 
         // ------------------------------------------------------------------------------------- raising
 
         /// <summary>
-        /// Raises both ends. Returns false with retry=true when something transient got in the way (the
-        /// portal prefab not resolved yet, a half-failed mint), false with retry=false when the grave
-        /// itself is gone and there is nothing left to build a gate to.
+        /// Begins a raise: everything that must be known before the search. Returns null with retry=true when something transient
+        /// got in the way (the portal prefab not resolved yet, no idea where the player wakes), null with retry=false when
+        /// the grave itself is gone and there is nothing left to build a gate to.
         /// </summary>
-        private static bool TryRaiseGate(long playerId, ZDOID tombId, float queuedAt, out bool retry)
+        private static Raise? StartRaise(long playerId, ZDOID tombId, float queuedAt, out bool retry)
         {
             retry = true;
             ZDO tomb = ZDOMan.instance.GetZDO(tombId);
             if (tomb == null || !tomb.IsValid())
             {
                 retry = false;
-                return false;
+                return null;
             }
 
             if (PortalRegistry.PrefabHashes.Count == 0)
@@ -468,14 +571,96 @@ namespace TortalPortalLite.Subsystems.Topology
                 // Nothing can be minted yet (pre-world-ready, or a build whose Game.PortalPrefabHash is
                 // empty) - found out here rather than after paying for two full placement scans, since
                 // this is the one failure the retry loop actually waits on.
-                return false;
+                return null;
             }
 
             if (!ResolveOrigin(playerId, queuedAt, out Vector3 originAnchor, out bool originIsBed))
             {
                 // No wake point, no bed, no temple yet: retried, never placed at (0,0,0) (open ocean on most seeds).
-                return false;
+                return null;
             }
+
+            var raise = new Raise
+            {
+                PlayerId = playerId,
+                Tombstone = tombId,
+                OriginAnchor = originAnchor,
+                OriginIsBed = originIsBed,
+                OriginMinOffset = TargetedConfig.BedOffsetMeters?.Value ?? 3f,
+                GravePos = tomb.GetPosition(),
+                GraveMinOffset = TargetedConfig.CorpseRunOffsetMeters?.Value ?? 2f,
+                SearchRadius = TargetedConfig.CorpseRunSearchRadiusMeters?.Value ?? 40f,
+                Clearance = TargetedConfig.CorpseRunClearanceMeters?.Value ?? 10f,
+                MinRoom = TargetedConfig.CorpseRunMinRoomMeters?.Value ?? TargetedWorldGenValidation.DefaultMinRoom,
+                LastWorkedAt = Time.time,
+            };
+            raise.OriginSearch = new TargetedWorldGenValidation.Search(
+                raise.OriginAnchor, raise.OriginMinOffset, raise.SearchRadius, raise.Clearance, ignoreZdo: default, avoid: null, minRoom: raise.MinRoom);
+            return raise;
+        }
+
+        /// <summary>
+        /// Works on the two searches until this frame's share is used up. True when both spots are known, or a search failed and the
+        /// gate must do with fixed offsets.
+        /// </summary>
+        private static bool WorkOn(Raise raise)
+        {
+            double budget = TargetedConfig.CorpseRunSearchMsPerFrame?.Value ?? 2f;
+            raise.Frames++;
+            raise.LastWorkedAt = Time.time;
+            double from = _frameClock.Elapsed.TotalMilliseconds;
+            double now = from;
+            bool ready = false;
+            try
+            {
+                while (!ready && now < budget)
+                {
+                    TargetedWorldGenValidation.Search search = raise.GraveSearch ?? raise.OriginSearch;
+                    if (!search.Step())
+                    {
+                        if (raise.GraveSearch != null)
+                        {
+                            ready = true;
+                        }
+                        else
+                        {
+                            // The origin's spot is spoken for before it exists as a ZDO - a death beside one's own
+                            // bed must not land both ends of the gate in the same clearing.
+                            raise.GraveSearch = new TargetedWorldGenValidation.Search(
+                                raise.GravePos, raise.GraveMinOffset, raise.SearchRadius, raise.Clearance, ignoreZdo: raise.Tombstone,
+                                avoid: new[] { raise.OriginSearch.Result.Position }, minRoom: raise.MinRoom);
+                        }
+                    }
+                    double after = _frameClock.Elapsed.TotalMilliseconds;
+                    if (after - now > raise.LongestStepMs)
+                    {
+                        raise.LongestStepMs = after - now;
+                        raise.LongestStep = search.Phase;
+                    }
+                    now = after;
+                }
+            }
+            catch (System.Exception ex)
+            {
+                // A gate in a poor spot still beats no gate: never let a scan fault eat the death event.
+                PortalDebug.LogError($"[CorpseRun] placement scan faulted for player {raise.PlayerId}, falling back to fixed offsets: {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}");
+                raise.Faulted = true;
+                ready = true;
+            }
+            raise.TotalMs += now - from;
+            raise.LongestFrameMs = System.Math.Max(raise.LongestFrameMs, now);
+            return ready;
+        }
+
+        /// <summary>
+        /// Both spots are known: takes down the player's previous gate and mints both ends, all in this one frame. False when an end
+        /// could not be minted; the whole raise is then tried again.
+        /// </summary>
+        private static bool FinishRaise(Raise raise)
+        {
+            long playerId = raise.PlayerId;
+            TargetedWorldGenValidation.Placement origin = raise.Faulted ? TargetedWorldGenValidation.FixedOffset(raise.OriginAnchor, raise.OriginMinOffset) : raise.OriginSearch.Result;
+            TargetedWorldGenValidation.Placement grave = raise.Faulted ? TargetedWorldGenValidation.FixedOffset(raise.GravePos, raise.GraveMinOffset) : raise.GraveSearch!.Result;
 
             // #207's own rule: cap at one active gate per player - tear down any previous gate first.
             if (_activeGates.TryGetValue(playerId, out Gate old))
@@ -484,35 +669,9 @@ namespace TortalPortalLite.Subsystems.Topology
                 _activeGates.Remove(playerId);
             }
 
-            float clearance = TargetedConfig.CorpseRunClearanceMeters?.Value ?? 10f;
-            float searchRadius = TargetedConfig.CorpseRunSearchRadiusMeters?.Value ?? 40f;
-            float minRoom = TargetedConfig.CorpseRunMinRoomMeters?.Value ?? TargetedWorldGenValidation.DefaultMinRoom;
-
-            float originMinOffset = TargetedConfig.BedOffsetMeters?.Value ?? 3f;
-            Vector3 tombPos = tomb.GetPosition();
-            float graveMinOffset = TargetedConfig.CorpseRunOffsetMeters?.Value ?? 2f;
-
-            TargetedWorldGenValidation.Placement origin;
-            TargetedWorldGenValidation.Placement grave;
-            try
-            {
-                origin = TargetedWorldGenValidation.FindPortalPlacement(
-                    originAnchor, originMinOffset, searchRadius, clearance, ignoreZdo: default, avoid: null, minRoom: minRoom);
-                // The origin's spot is spoken for before it exists as a ZDO - a death beside one's own
-                // bed must not land both ends of the gate in the same clearing.
-                grave = TargetedWorldGenValidation.FindPortalPlacement(
-                    tombPos, graveMinOffset, searchRadius, clearance, ignoreZdo: tombId, avoid: new[] { origin.Position }, minRoom: minRoom);
-            }
-            catch (System.Exception ex)
-            {
-                // A gate in a poor spot still beats no gate: never let a scan fault eat the death event.
-                PortalDebug.LogError($"[CorpseRun] placement scan faulted for player {playerId}, falling back to fixed offsets: {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}");
-                origin = TargetedWorldGenValidation.FixedOffset(originAnchor, originMinOffset);
-                grave = TargetedWorldGenValidation.FixedOffset(tombPos, graveMinOffset);
-            }
-
-            LogPlacement(playerId, "origin", originAnchor, origin);
-            LogPlacement(playerId, "grave", tombPos, grave);
+            LogPlacement(playerId, "origin", raise.OriginAnchor, origin);
+            LogPlacement(playerId, "grave", raise.GravePos, grave);
+            PortalDebug.LogAlways($"[CorpseRun] looking for both spots took {raise.TotalMs:0.0} ms over {raise.Frames} frame(s), at most {raise.LongestFrameMs:0.0} ms in one (longest step {raise.LongestStepMs:0.00} ms: {raise.LongestStep}).");
 
             // Zero-width prefix keeps players from casually typing it (no length cap on a server write -
             // #178's own citation); uid makes it unique per player so an unrelated third portal can never
@@ -538,14 +697,14 @@ namespace TortalPortalLite.Subsystems.Topology
                 PlayerId = playerId,
                 Origin = originZdo.m_uid,
                 Destination = destinationZdo.m_uid,
-                Tombstone = tombId,
+                Tombstone = raise.Tombstone,
                 Age = 0f,
                 Tag = tag,
                 OriginPos = origin.Position,
                 OriginRot = origin.Rotation,
                 GravePos = grave.Position,
                 GraveRot = grave.Rotation,
-                OriginIsBed = originIsBed,
+                OriginIsBed = raise.OriginIsBed,
                 GraveFromInterior = grave.ReanchoredFromInterior,
             };
             TargetedPortalProtection.Protect(gate.Origin);
@@ -557,7 +716,7 @@ namespace TortalPortalLite.Subsystems.Topology
             _announceAfter[playerId] = Time.time + 2f;
             if (!FindConnected(playerId).HasValue)
             {
-                PortalDebug.LogAlways($"[CorpseRun] gate raised for offline player {playerId} - it stands at their {(originIsBed ? "bed" : "spawn")} until they return.");
+                PortalDebug.LogAlways($"[CorpseRun] gate raised for offline player {playerId} - it stands at their {(raise.OriginIsBed ? "bed" : "spawn")} until they return.");
             }
             return true;
         }
@@ -704,6 +863,7 @@ namespace TortalPortalLite.Subsystems.Topology
                 }
                 _activeGates.Clear();
                 _pendingGates.Clear();
+                _raise = null;
                 _pendingAnnounce.Clear();
                 _announceAfter.Clear();
                 _handledTombstone.Clear();   // switched back on, a grave still standing gets its gate again

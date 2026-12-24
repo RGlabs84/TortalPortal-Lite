@@ -48,6 +48,9 @@ namespace TortalPortalLite.Subsystems.Topology
         private readonly Dictionary<long, ZoneData> _zones = new Dictionary<long, ZoneData>();
         private readonly Dictionary<long, float> _vertexHeights = new Dictionary<long, float>();
 
+        /// <summary>Vertices worked out since the caller last set this to 0: what the probe has cost it, for a caller that spreads its work over frames.</summary>
+        public int Fresh;
+
         public static bool Ready => WorldGenerator.instance != null;
 
         public static float WaterLevel => ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : ZoneSystem.c_WaterLevel;
@@ -122,6 +125,7 @@ namespace TortalPortalLite.Subsystems.Topology
             }
 
             _vertexHeights[key] = h;
+            Fresh++;
             return h;
         }
 
@@ -155,7 +159,9 @@ namespace TortalPortalLite.Subsystems.Topology
         /// The zone's _TerrainCompiler ZDO sits exactly at ZoneSystem.GetZonePos (x*64, 0, z*64) - it is
         /// instantiated at the Heightmap's own transform (Heightmap.GetAndCreateTerrainCompiler :129569).
         /// Identified by carrying an s_TCData byte array rather than by prefab name, so a renamed or
-        /// modded compiler prefab still resolves.
+        /// modded compiler prefab still resolves. It stands within 2 m of the zone's middle, so it is filed in the zone's
+        /// own sector: only that one is read, and the place is tested before the data (1.1.2; it used to ask every object in
+        /// nine sectors for terrain data).
         /// </summary>
         private static float[]? LoadTerraformDeltas(int zx, int zz)
         {
@@ -164,16 +170,21 @@ namespace TortalPortalLite.Subsystems.Topology
                 return null;
             }
             var zonePos = new Vector3(zx * ZoneSize, 0f, zz * ZoneSize);
-            List<ZDO> near = ZdoSpatialQuery.FindNear(zonePos, ZoneSize);
-            foreach (ZDO zdo in near)
+            var here = new List<ZDO>();
+            ZdoSpatialQuery.InSectors(zonePos, 0, here);
+            foreach (ZDO zdo in here)
             {
-                byte[] data = zdo.GetByteArray(ZDOVars.s_TCData);
-                if (data == null)
+                if (!zdo.IsValid())
                 {
                     continue;
                 }
                 Vector3 p = zdo.GetPosition();
-                if (Mathf.Abs(p.x - zonePos.x) > 2f || Mathf.Abs(p.z - zonePos.z) > 2f)
+                if (Mathf.Abs(p.x - zonePos.x) > 2f || Mathf.Abs(p.z - zonePos.z) > 2f || (p - zonePos).sqrMagnitude > ZoneSize * ZoneSize)
+                {
+                    continue;
+                }
+                byte[] data = zdo.GetByteArray(ZDOVars.s_TCData);
+                if (data == null)
                 {
                     continue;
                 }

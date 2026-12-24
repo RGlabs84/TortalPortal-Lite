@@ -27,6 +27,7 @@ namespace TortalPortalLite.Subsystems.Topology
         public static ConfigEntry<float>? CorpseRunSearchRadiusMeters;
         public static ConfigEntry<float>? CorpseRunClearanceMeters;
         public static ConfigEntry<float>? CorpseRunMinRoomMeters;
+        public static ConfigEntry<float>? CorpseRunSearchMsPerFrame;
         public static ConfigEntry<float>? CorpseRunMaxGraveAgeMinutes;
         public static ConfigEntry<int>? CorpseRunArrivalWardMinutes;
         public static ConfigEntry<float>? CorpseRunArrivalWardAbsorb;
@@ -64,6 +65,8 @@ namespace TortalPortalLite.Subsystems.Topology
                 "How much room a corpse-run gate PREFERS: no tree, rock, building piece, portal or generated location within this many metres of the portal frame, measured edge-to-edge from each object's collider extents rather than its pivot (tiny props like mushrooms and flowers only ever need 2 m). This is a preference, not a requirement - the search tries it first, then progressively smaller requirements down to MinRoomMeters, and takes the closest spot that honours the best one this patch of map can actually offer. Through 1.0.7 it was all-or-nothing, and since nowhere in a Valheim forest has 10-15 m of room from everything, every single gate fell through to a last-ditch 'most open spot' that could land 40 m from the bed.", 1f, 30f);
             CorpseRunMinRoomMeters = ConfigBinder.BindSynced(config, configSync, sCorpseRun, "MinRoomMeters", 2f,
                 "The hard floor: real edge-to-edge room the portal frame must have, beyond its own 1.25 m footprint. The search never accepts less while any spot in the (automatically widened) radius can offer it - a gate 80 m away that a player can actually walk into beats one 20 m away wedged inside a boulder.", 0.5f, 10f);
+            CorpseRunSearchMsPerFrame = ConfigBinder.BindSynced(config, configSync, sCorpseRun, "SearchMsPerFrame", 2f,
+                "How many milliseconds of each server frame the search for the two spots may use. The search carries on in the next frame where it stopped, so nobody feels it; the gate opens when both spots are known, usually within a second or two. Higher = the gate opens sooner, lower = lighter on a small server. The spots are the same whatever this is set to.", 0.5f, 50f);
             CorpseRunMaxGraveAgeMinutes = ConfigBinder.BindSynced(config, configSync, sCorpseRun, "MaxGraveAgeMinutes", 0f,
                 "Skip raising a gate for a grave older than this, measured from the tombstone's own recorded time of death. 0 (the default) means no limit - any grave still standing was never recovered, so a gate to it is as useful as one raised at the moment of death. Raise it above 0 only if you would rather week-old graves were left alone after a restart.", 0f, 10080f);
             // 1.1.0: the grave ward, done the only way a server can for a vanilla client - by granting vanilla's own

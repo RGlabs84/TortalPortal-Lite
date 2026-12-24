@@ -1,6 +1,35 @@
 # Changelog
 
-## 1.1.1
+## [1.1.2] - A Death No Longer Freezes the Server
+
+### Fixed
+- **When a player died, the whole server stood still for a moment.** To open a corpse gate the server looks for two good spots, one
+  where the player wakes and one at the grave, and it did all of that in a single frame. On a small server that was a freeze
+  of 160 to 470 ms, felt by everybody who was playing. Now the search takes about 2 ms of each frame and carries on in the next
+  one until both spots are known, and the search itself costs a sixth to an eighth of what it did.
+- **The gates stand exactly where they stood before.** The old and the new search were asked for the same 435 placements on a copy
+  of a real world (beds, graves, bases, coasts, cliffs, deep sea, dungeons, lava, every biome): 435 of 435 are the same spot.
+
+### Changed
+- **The gate opens a little later than it did**: a fraction of a second on a fast machine, about a second and a half on a small server, two to
+  three seconds for a grave far out at sea. Players rarely notice, because the search starts while they are still on
+  the death screen. Both ends still appear together, in one moment.
+- **What happens while the server is still looking:** the grave is emptied: no gate opens. The player dies again: it starts over for the new
+  grave. The corpse run is switched off, or the server stops: the search is dropped, and the grave gets its gate when the corpse
+  run or the server is back. The player logs off or walks away: the gate opens all the same.
+- **Several graves at once** (after a restart, for example) get their gates one after another instead of all in one frame. Players
+  who are on the server go first.
+
+### Added
+- **`SearchMsPerFrame`** (section `41 - Targeted: Corpse Run`, default 2, range 0.5 to 50): how many milliseconds of each frame the
+  search may use. Higher opens the gate sooner, lower is lighter on the server. The spots are the same whatever it is set to.
+- One log line per gate says what looking for the two spots cost.
+
+### Package
+- The files in the zip carry the time the package was made instead of 1 January 1980. With the old stamp, an update unzipped over the previous
+  version could be listed by BepInEx under the previous version's number.
+
+## [1.1.1]
 
 ### Changed
 - **Valheim 1.0.32 is a verified build.** The reassert and repair passes run on 1.0.30, 1.0.31 and now 1.0.32. On 1.1.0 they
@@ -9,7 +38,7 @@
   Linux dedicated server's own files); the Peaceful and Dark Meadows fix is in the alt-biome data, which nothing in this mod reads.
   So the portal, ZDO and terrain data the mod works on are unchanged from 1.0.31. Nothing else in TortalPortal Lite changed.
 
-## 1.1.0
+## [1.1.0]
 
 The corpse run catches up with the full TortalPortal (1.5.x to 1.6.5), cut down to what a server can do for the plain game.
 
@@ -47,7 +76,7 @@ The corpse run catches up with the full TortalPortal (1.5.x to 1.6.5), cut down 
 - The store page is rebuilt to README schema v3.1, and the package now carries `TortalPortalLite.pdb` (matching the DLL).
 - One zip for Hexium and Thunderstore.
 
-## 1.0.11
+## [1.0.11]
 
 ### Changed
 - **`1.0.21` added to the verified-build list.** An asmdiff of the 1.0.17 and 1.0.21 server assemblies (60 types changed, 7
@@ -62,7 +91,7 @@ The corpse run catches up with the full TortalPortal (1.5.x to 1.6.5), cut down 
 - Needs BepInExPack Valheim 5.4.2360.
 - No behaviour change on 1.0.17 or earlier.
 
-## 1.0.10
+## [1.0.10]
 
 ### Changed
 - **`1.0.17` added to the verified-build list.** On 1.0.17 the version gate refused the reassert/repair
@@ -78,7 +107,7 @@ The corpse run catches up with the full TortalPortal (1.5.x to 1.6.5), cut down 
 - No behaviour change on 1.0.16 or earlier. Includes the 1.0.9 portal-cap fix below for any server still
   on 1.0.8.
 
-## 1.0.9
+## [1.0.9]
 
 Server-Enforced Portal Caps (feature 10) now removes the portal that was just built, never an older
 one, and never touches a portal that already exists.
@@ -116,7 +145,7 @@ one, and never touches a portal that already exists.
   per-creator lists each time). Counting is unchanged: every portal in the census, charged to its
   `s_creator`; a linked pair is two; portals with no creator are not counted.
 
-## 1.0.8
+## [1.0.8]
 
 Corpse-Run Gate (feature 11) hardened on both of its promises: both ends always appear, and neither
 end can be destroyed.
@@ -207,7 +236,7 @@ end can be destroyed.
 - Older `Subsystems/Foundations/` doc comments still cite 1.0.12 decompile line numbers, now ~32-43
   lines low against 1.0.15/1.0.16.
 
-## 1.0.7
+## [1.0.7]
 
 ### Changed
 - **`1.0.16` added to the verified-build list.** An asmdiff of the 1.0.15 and 1.0.16 server assemblies
@@ -222,7 +251,7 @@ end can be destroyed.
   version 40, unchanged from 1.0.15) and re-verified: a static reference check against both the client
   and dedicated-server assemblies, and a headless 1.0.16 dedicated-server boot.
 
-## 1.0.6
+## [1.0.6]
 
 ### Fixed
 - **A modded client was kicked for not having TortalPortalLite installed — a server-only mod.**
@@ -236,7 +265,7 @@ end can be destroyed.
   omits the server-side mods. `ModRequired = false` is now set explicitly. `MinimumRequiredVersion`
   stays: not required, but a client that does load it must match versions.
 
-## 1.0.5
+## [1.0.5]
 
 ### Fixed
 - **Automatic repair never ran on Valheim 1.0.15 — and said so every five minutes.** `1.0.15` was
@@ -256,7 +285,7 @@ end can be destroyed.
   future build being verified. The console/RemoteCommand `repair --apply` verb still refuses with
   its full message every time it's asked.
 
-## 1.0.4
+## [1.0.4]
 
 ### Fixed
 - **Corpse-run gates no longer spawn inside rocks, trees or buildings.** The 1.0.3 scanner measured
@@ -303,7 +332,7 @@ end can be destroyed.
 - The death toast reads "near your bed" / "at the world spawn" and mentions when the grave gate
   exits at a dungeon entrance.
 
-## 1.0.3
+## [1.0.3]
 
 ### Added
 - **Configurable Corpse-Run Offset (`CorpseRunMaxOffsetMeters`).** Added `CorpseRunMaxOffsetMeters`
@@ -339,7 +368,7 @@ end can be destroyed.
   - Autonomous health watchdog: a 2-second background check ensures any transient damage is
     immediately healed until the grave is claimed or the TTL expires.
 
-## 1.0.2
+## [1.0.2]
 
 ### Fixed
 - **Version Migration falsely flagged verified builds as unverified.** The running-build check
@@ -354,7 +383,7 @@ end can be destroyed.
   `Game.Awake` populates synchronously), logs the verified prefab count, and only errors on a
   genuinely empty registry.
 
-## 1.0.1
+## [1.0.1]
 
 ### Added
 - **BarrkBOT Portal Export.** Writes `barrkbot_portals.json` — per-player portal counts, cap/over-cap
@@ -363,7 +392,7 @@ end can be destroyed.
   webhook, no auth — file-only; BarrkBOT reads, it never writes). Force an immediate rewrite with
   `removekey tpl barrkbot`. Config section `84 - Ops: BarrkBot Export` (`Enabled`, `IntervalSeconds`).
 
-## 1.0.0
+## [1.0.0]
 
 ### Added
 - **Phantom Anchor Fabrication.** An admin declares a named "phantom anchor" — a destination point

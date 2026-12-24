@@ -4,7 +4,7 @@
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>TortalPortalLite</AssemblyName>
     <RootNamespace>TortalPortalLite</RootNamespace>
-    <Version>1.1.1</Version>
+    <Version>1.1.2</Version>
     <LangVersion>12.0</LangVersion>
     <Nullable>enable</Nullable>
     <!-- Same rationale as Wonderland.csproj: these are nullable-reference-type static-analysis
@@ -19,6 +19,8 @@
     <PathMap>$(MSBuildProjectDirectory)=TortalPortalLite,$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../libs-Tools'))=libs-Tools,$(NuGetPackageRoot)=nuget/</PathMap>
     <DebugType>portable</DebugType>
     <EnableSourceLink>false</EnableSourceLink>
+    <!-- 1.1.2: the version text in the DLL is the version alone. The SDK added "+<commit>", which named the commit BEFORE the release's own. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <!--

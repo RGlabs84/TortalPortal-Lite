@@ -26,6 +26,10 @@ namespace TortalPortalLite.Subsystems.Topology
     ///    never has ZDOs (only its ZNetView children do), so it is represented by the location's own
     ///    exterior radius instead.
     ///
+    /// 1.1.2: the gathering comes in slices (<see cref="Gather"/>), so a search can be spread over frames, and
+    /// <see cref="Probe"/> no longer walks every obstacle for every spot: the ground is cut into 8 m squares, and each square
+    /// keeps the few obstacles that can be the nearest to anything standing in it. Same answer, to the last bit and the name.
+    ///
     /// A vertical window around the anchor keeps a dungeon interior (stacked 5000 m above its
     /// entrance at the same x,z) from shadowing the ground outside it, and vice versa.
     /// </summary>
@@ -88,10 +92,30 @@ namespace TortalPortalLite.Subsystems.Topology
             public static readonly Footprint NonSolid = new Footprint(false, 0f, false, 1f, "");
         }
 
+        /// <summary>What can be the nearest to a spot in one 8 m square.</summary>
+        private sealed class Square
+        {
+            public Obstacle[] Ordinary = Array.Empty<Obstacle>();
+            public Obstacle[] Props = Array.Empty<Obstacle>();
+        }
+
         private static readonly Dictionary<int, Footprint> _footprintCache = new Dictionary<int, Footprint>();
         private static HashSet<int>? _ignoredLayers;
 
+        /// <summary>Raw objects looked at per slice of the gathering.</summary>
+        private const int ObjectsPerSlice = 64;
+        /// <summary>Side of the squares Probe keeps a short list for, and how far the nearest obstacle can change across one (its diagonal, plus a little for rounding).</summary>
+        private const float SquareSize = 8f;
+        private const float SquareReach = (SquareSize * 1.4143f) + 0.05f;
+
         private readonly List<Obstacle> _obstacles = new List<Obstacle>();
+        private readonly List<ZDO> _raw = new List<ZDO>();
+        private readonly Dictionary<long, Square> _squares = new Dictionary<long, Square>();
+        private readonly List<Obstacle> _nearOrdinary = new List<Obstacle>();
+        private readonly List<Obstacle> _nearProps = new List<Obstacle>();
+        /// <summary>_obstacles once the gathering is over, and room for one distance to each.</summary>
+        private Obstacle[]? _all;
+        private float[]? _edges;
 
         public int Count => _obstacles.Count;
         public int ZdoObstacles { get; private set; }
@@ -104,36 +128,55 @@ namespace TortalPortalLite.Subsystems.Topology
         /// of <paramref name="anchor"/> at the required <paramref name="clearance"/>. <paramref name="avoid"/>
         /// are portal-sized spots already spoken for (the other end of the same gate, placed a moment
         /// earlier and not yet in sector data).
+        ///
+        /// An iterator: every MoveNext is one short slice, and the field may be probed once it has ended. The sector lists
+        /// are copied in one slice, so the search sees one moment of the world; what is gone by the time its turn comes is
+        /// left out. (ZDOPool hands a destroyed object out again: such a stand-in is either out of reach, and dropped, or a
+        /// real thing standing here.)
         /// </summary>
-        public static TargetedObstacleField Build(Vector3 anchor, float searchRadius, float clearance, ZDOID ignoreZdo, IReadOnlyList<Vector3>? avoid = null)
+        public IEnumerable<string> Gather(Vector3 anchor, float searchRadius, float clearance, ZDOID ignoreZdo, IReadOnlyList<Vector3>? avoid = null)
         {
-            var field = new TargetedObstacleField();
             float reach = ReachFor(searchRadius, clearance);
             // Locations are few per map and their radii are the largest single discs here, so they are
             // gathered from well beyond the nominal reach: one that contains the anchor (a death, or a
             // bed, inside a ruin or the start temple) widens the search below and must never be missed.
-            field.AddLocations(anchor, reach + LocationExtraReach);
-            field.AddZdos(anchor, reach, ignoreZdo);
+            AddLocations(anchor, reach + LocationExtraReach);
+            yield return "locations";
+            ZdoSpatialQuery.InSectors(anchor, ZdoSpatialQuery.AreaFor(reach), _raw);
+            yield return "sectors";
+            for (int next = 0; next < _raw.Count;)
+            {
+                next = AddZdos(next, anchor, reach, ignoreZdo);
+                yield return "objects";
+            }
             if (avoid != null)
             {
                 foreach (Vector3 p in avoid)
                 {
-                    field._obstacles.Add(new Obstacle(p.x, p.z, PortalFootprintRadius, false, "portal (other end of this gate)"));
+                    _obstacles.Add(new Obstacle(p.x, p.z, PortalFootprintRadius, false, "portal (other end of this gate)"));
                 }
             }
 
             // An obstacle whose keep-out disc covers the anchor itself pushes the first possibly-clear
             // ring outward; make sure the scan reaches past it plus a few rings of choice.
-            field.EffectiveSearchRadius = Mathf.Max(searchRadius, field.RadiusToEscape(anchor, clearance) + EscapeRings);
-            float widerReach = ReachFor(field.EffectiveSearchRadius, clearance);
+            EffectiveSearchRadius = Mathf.Max(searchRadius, RadiusToEscape(anchor, clearance) + EscapeRings);
+            float widerReach = ReachFor(EffectiveSearchRadius, clearance);
             if (widerReach > reach + 0.01f)
             {
-                field._obstacles.RemoveAll(o => o.FromZdo);
-                field.ZdoObstacles = 0;
-                field.UnreadablePrefabs = 0;
-                field.AddZdos(anchor, widerReach, ignoreZdo);
+                _obstacles.RemoveAll(o => o.FromZdo);
+                ZdoObstacles = 0;
+                UnreadablePrefabs = 0;
+                _raw.Clear();
+                yield return "objects";
+                ZdoSpatialQuery.InSectors(anchor, ZdoSpatialQuery.AreaFor(widerReach), _raw);
+                yield return "sectors";
+                for (int next = 0; next < _raw.Count;)
+                {
+                    next = AddZdos(next, anchor, widerReach, ignoreZdo);
+                    yield return "objects";
+                }
             }
-            return field;
+            _raw.Clear();
         }
 
         /// <summary>The search radius actually worth scanning: the configured one, or further when something big sits on top of the anchor.</summary>
@@ -186,26 +229,98 @@ namespace TortalPortalLite.Subsystems.Topology
             smallEdge = float.MaxValue;
             normalName = "";
             smallName = "";
-            for (int i = 0; i < _obstacles.Count; i++)
+            Square square = SquareAt(x, z);
+            Nearest(square.Ordinary, x, z, ref normalEdge, ref normalName);
+            Nearest(square.Props, x, z, ref smallEdge, ref smallName);
+        }
+
+        private static void Nearest(Obstacle[] near, float x, float z, ref float nearestEdge, ref string nearestName)
+        {
+            for (int i = 0; i < near.Length; i++)
             {
-                Obstacle o = _obstacles[i];
+                ref readonly Obstacle o = ref near[i];
                 float dx = o.X - x;
                 float dz = o.Z - z;
-                float edge = Mathf.Sqrt((dx * dx) + (dz * dz)) - o.Radius - PortalFootprintRadius;
-                if (o.Small)
+                float squared = (dx * dx) + (dz * dz);
+                // Most of them are clearly further than the nearest so far: seen without a root (with a little room for rounding).
+                float within = nearestEdge + o.Radius + PortalFootprintRadius;
+                if (within > 0f && squared > within * within * 1.0001f)
                 {
-                    if (edge < smallEdge)
-                    {
-                        smallEdge = edge;
-                        smallName = o.Name;
-                    }
+                    continue;
                 }
-                else if (edge < normalEdge)
+                float edge = Mathf.Sqrt(squared) - o.Radius - PortalFootprintRadius;
+                if (edge < nearestEdge)
                 {
-                    normalEdge = edge;
-                    normalName = o.Name;
+                    nearestEdge = edge;
+                    nearestName = o.Name;
                 }
             }
+        }
+
+        /// <summary>
+        /// The obstacles that can be the nearest to a spot in this square, in the order they were gathered (a tie goes to
+        /// the first, as when the whole list was walked). Moving a spot by m metres changes its distance to anything by at
+        /// most m, so whatever is more than a diagonal further from the square's middle than the nearest one is out:
+        /// half a diagonal for the spot, half for the nearest. Ordinary obstacles and small props are kept apart, as in Probe.
+        /// </summary>
+        private Square SquareAt(float x, float z)
+        {
+            int sx = Mathf.FloorToInt(x / SquareSize);
+            int sz = Mathf.FloorToInt(z / SquareSize);
+            long key = ((long)sx << 32) | (uint)sz;
+            if (_squares.TryGetValue(key, out Square known))
+            {
+                return known;
+            }
+            Obstacle[] all = _all ??= _obstacles.ToArray();
+            float[] edges = _edges ??= new float[all.Length];
+            float mx = (sx + 0.5f) * SquareSize;
+            float mz = (sz + 0.5f) * SquareSize;
+            float ordinary = float.MaxValue;
+            float prop = float.MaxValue;
+            for (int i = 0; i < all.Length; i++)
+            {
+                ref readonly Obstacle o = ref all[i];
+                float dx = o.X - mx;
+                float dz = o.Z - mz;
+                float edge = Mathf.Sqrt((dx * dx) + (dz * dz)) - o.Radius;
+                edges[i] = edge;
+                if (!o.Small)
+                {
+                    if (edge < ordinary)
+                    {
+                        ordinary = edge;
+                    }
+                }
+                else if (edge < prop)
+                {
+                    prop = edge;
+                }
+            }
+            ordinary += SquareReach;
+            prop += SquareReach;
+            float further = Mathf.Max(ordinary, prop);
+            _nearOrdinary.Clear();
+            _nearProps.Clear();
+            for (int i = 0; i < edges.Length; i++)
+            {
+                if (edges[i] > further)
+                {
+                    continue;
+                }
+                if (!all[i].Small)
+                {
+                    if (edges[i] <= ordinary)
+                    {
+                        _nearOrdinary.Add(all[i]);
+                    }
+                }
+                else if (edges[i] <= prop)
+                {
+                    _nearProps.Add(all[i]);
+                }
+            }
+            return _squares[key] = new Square { Ordinary = _nearOrdinary.ToArray(), Props = _nearProps.ToArray() };
         }
 
         /// <summary>Room to spare beyond <paramref name="clearance"/> for a spot already probed (negative = short by that much). 1000 when nothing was in reach at all.</summary>
@@ -236,6 +351,17 @@ namespace TortalPortalLite.Subsystems.Topology
             return best == float.MaxValue ? 1000f : best;
         }
 
+        /// <summary>The margin without the name of the nearest, for the search, which asks every spot again at every tier.</summary>
+        public static float MarginFrom(float normalEdge, float smallEdge, float clearance)
+        {
+            float best = normalEdge != float.MaxValue ? normalEdge - clearance : float.MaxValue;
+            if (smallEdge != float.MaxValue)
+            {
+                best = Mathf.Min(best, smallEdge - Mathf.Min(clearance, SmallObstacleClearance));
+            }
+            return best == float.MaxValue ? 1000f : best;
+        }
+
         public static float MarginFrom(float normalEdge, float smallEdge, string normalName, string smallName, float clearance, out string nearest)
         {
             float best = float.MaxValue;
@@ -259,38 +385,45 @@ namespace TortalPortalLite.Subsystems.Topology
 
         // ------------------------------------------------------------------------------------- sources
 
-        private void AddZdos(Vector3 anchor, float reach, ZDOID ignoreZdo)
+        /// <summary>One slice of the objects copied out of the sectors. Returns where the next slice starts: a slice ends early after a prefab
+        /// that had to be measured, which costs far more than a known one and happens once per prefab and server run.</summary>
+        private int AddZdos(int from, Vector3 anchor, float reach, ZDOID ignoreZdo)
         {
-            if (ZDOMan.instance == null)
+            int to = Mathf.Min(_raw.Count, from + ObjectsPerSlice);
+            int known = _footprintCache.Count;
+            for (int i = from; i < to; i++)
             {
-                return;
-            }
-            List<ZDO> near = ZdoSpatialQuery.FindNear(anchor, reach);
-            for (int i = 0; i < near.Count; i++)
-            {
-                ZDO zdo = near[i];
+                ZDO zdo = _raw[i];
                 if (zdo == null || !zdo.IsValid() || zdo.m_uid == ignoreZdo)
                 {
                     continue;
                 }
                 Vector3 p = zdo.GetPosition();
+                if ((p - anchor).sqrMagnitude > reach * reach)
+                {
+                    continue;
+                }
                 if (Mathf.Abs(p.y - anchor.y) > VerticalWindow)
                 {
                     continue;
                 }
                 Footprint fp = FootprintOf(zdo.GetPrefab());
-                if (!fp.Solid)
+                if (fp.Solid)
                 {
-                    continue;
+                    if (fp.Unreadable)
+                    {
+                        UnreadablePrefabs++;
+                    }
+                    float scale = InstanceScale(zdo, fp.PrefabScale);
+                    _obstacles.Add(new Obstacle(p.x, p.z, fp.Radius * scale, fp.Small, fp.Name, fromZdo: true));
+                    ZdoObstacles++;
                 }
-                if (fp.Unreadable)
+                if (_footprintCache.Count != known)
                 {
-                    UnreadablePrefabs++;
+                    return i + 1;
                 }
-                float scale = InstanceScale(zdo, fp.PrefabScale);
-                _obstacles.Add(new Obstacle(p.x, p.z, fp.Radius * scale, fp.Small, fp.Name, fromZdo: true));
-                ZdoObstacles++;
             }
+            return to;
         }
 
         private void AddLocations(Vector3 anchor, float reach)

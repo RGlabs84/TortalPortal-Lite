@@ -51,6 +51,7 @@ namespace TortalPortalLite.Subsystems.Topology
 
         public void Shutdown()
         {
+            TargetedCorpseRunEngine.Shutdown();
         }
     }
 }

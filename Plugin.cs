@@ -25,7 +25,7 @@ namespace TortalPortalLite
     {
         public const string ModGUID = "wubarrk.tortalportallite";
         public const string ModName = "TortalPortalLite";
-        public const string ModVersion = "1.1.1";
+        public const string ModVersion = "1.1.2";
 
         private const float ConfigPollInterval = 5f;
 

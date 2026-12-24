@@ -33,6 +33,7 @@ LEDGER = [
     ("41 - Targeted: Corpse Run", "ClearanceMeters", "room a gate prefers, m"),
     ("41 - Targeted: Corpse Run", "MinRoomMeters", "room it will accept, m"),
     ("41 - Targeted: Corpse Run", "SearchRadiusMeters", "search radius, m"),
+    ("41 - Targeted: Corpse Run", "SearchMsPerFrame", "time the search may take, ms per frame"),
     ("41 - Targeted: Corpse Run", "OffsetMeters", "nearest to the grave, m"),
     ("28 - Targeted: Bed", "OffsetMeters", "nearest to the bed, m"),
     ("41 - Targeted: Corpse Run", "GateTtlMinutes", "gate lifetime, minutes (0 = while the grave stands)"),
